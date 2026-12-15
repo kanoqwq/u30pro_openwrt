@@ -1,0 +1,155 @@
+name: F50 Pro public-source build
+
+# 在 GitHub Actions 的 x86_64 runner 上构建 F50 Pro（MU3356）固件。
+# 需要 fork 本仓库、在 Actions 页面启用 workflow，然后手动触发或 push 触发。
+#
+# 产物：f50pro-openwrt artifact（release/*.zip + SHA256）
+# 耗时：首次约 1.5–3 小时（取决于 runner）
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ f50pro-build ]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang llvm lld cmake ninja-build \
+            pkg-config bc bison flex libelf-dev libssl-dev libncurses-dev rsync cpio dwarves \
+            xz-utils zstd lz4 patch curl ca-certificates openssl file kmod \
+            qemu-user-static binfmt-support \
+            g++-aarch64-linux-gnu binutils-aarch64-linux-gnu
+          sudo update-binfmts --enable qemu-aarch64
+          # 校验：构建脚本会检查这些工具存在（上游自带 workflow 漏了交叉编译器）
+          aarch64-linux-gnu-g++ --version | head -1
+          aarch64-linux-gnu-strip --version | head -1
+          docker --version
+          pahole --version
+
+      # 上游仓库把 root/usr 下的脚本以 100644 提交，但测试直接从源码树执行它们，
+      # 干净克隆会拿到没有可执行位的文件，导致 ttl 测试 Permission denied。
+      - name: Restore script executable bits
+        run: |
+          find openwrt -type f \( -path '*/root/usr/libexec/*' -o -path '*/root/usr/bin/*' -o -path '*/root/etc/init.d/*' \) -exec chmod +x {} +
+          chmod +x openwrt/luci-app-mu300/root/usr/libexec/unisoc-modem/ttl-engine
+          ls -l openwrt/luci-app-mu300/root/usr/libexec/unisoc-modem/ttl-engine
+
+      - name: Bootstrap inputs (retry, pre-seed flaky downloads)
+        run: |
+          set +e
+          # busybox.net 对 GitHub runner 经常 60s 超时；bootstrap 的 fetch() 遇到
+          # 已存在且 sha256 匹配的缓存会直接复用，所以先单独预置。
+          D=/tmp/u30b/cache/u30pro-downloads
+          mkdir -p "$D"
+          BB="$D/busybox-1.37.0.tar.bz2"
+          BBSHA=3311dff32e746499f4df0d5df04d7eb396382d7e108bb9250e7b519b837043a4
+          if [ ! -f "$BB" ] || [ "$(sha256sum "$BB" | cut -d' ' -f1)" != "$BBSHA" ]; then
+            for i in $(seq 1 8); do
+              echo "busybox 预置尝试 $i/8"
+              if curl -fL --retry 2 --retry-delay 5 --connect-timeout 20 --max-time 600 \
+                   -o "$BB.part" https://busybox.net/downloads/busybox-1.37.0.tar.bz2; then
+                if [ "$(sha256sum "$BB.part" | cut -d' ' -f1)" = "$BBSHA" ]; then
+                  mv "$BB.part" "$BB"; echo "busybox 预置成功"; break
+                fi
+              fi
+              rm -f "$BB.part"; sleep 15
+            done
+          fi
+
+          rc=1
+          for attempt in 1 2 3 4; do
+            echo "=== bootstrap attempt $attempt/4 ==="
+            if sudo python3 tools/build-release.py bootstrap \
+                 --workspace /tmp/u30b \
+                 --jobs 4 \
+                 --label public-ci \
+                 --profiles f50pro-6.12; then
+              rc=0; break
+            fi
+            rc=$?
+            echo "attempt $attempt failed (rc=$rc), retrying in 20s"
+            sleep 20
+          done
+
+          if [ $rc -ne 0 ]; then
+            echo "################ INNER LOG START ################"
+            for f in $(find out/build-logs -type f -name '*.log' | tail -3); do
+              echo "----- $f -----"; tail -80 "$f"
+            done
+            echo "################ INNER LOG END ################"
+            echo "----- disk -----"; df -h / /tmp 2>/dev/null
+            echo "----- mem -----"; free -h
+            echo "----- docker -----"; docker info 2>&1 | head -20
+            echo "----- workspace -----"; du -sh /tmp/u30b 2>/dev/null
+          fi
+          exit $rc
+
+      - name: Build F50 Pro firmware
+        run: |
+          sudo python3 tools/build-release.py build \
+            --workspace /tmp/u30b \
+            --jobs 4 \
+            --label public-ci \
+            --profiles f50pro-6.12
+
+      - name: Show output
+        if: always()
+        run: |
+          echo "=== release/ ==="
+          ls -lh release/ || true
+          echo "=== sha256 ==="
+          cat release/*.sha256 2>/dev/null || sha256sum release/*.zip 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: f50pro-openwrt
+          path: |
+            release/*
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: f50pro-build-logs
+          path: out/build-logs/
+
+      # 把内层日志写成注解：注解可以通过公开 API 匿名读取
+      - name: Annotate inner log
+        if: failure()
+        run: |
+          LOG=$(find out/build-logs -type f -name '*.log' 2>/dev/null | tail -1)
+          if [ -n "$LOG" ]; then
+            echo "annotating $LOG"
+            MSG=$(tail -50 "$LOG" 2>/dev/null | sed 's/%/%25/g' | tr '\n' '~')
+            echo "::error title=INNER-LOG::$MSG"
+          else
+            echo "::error title=INNER-LOG::no log file found"
+          fi
+
+      # 失败时把日志发到 issue，方便在没有登录态的情况下读取
+      - name: Publish failure log as issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          LOG=$(find out/build-logs -type f -name '*.log' 2>/dev/null | head -1)
+          if [ -z "$LOG" ]; then LOG=$(find out/build-logs -type f 2>/dev/null | head -1); fi
+          if [ -n "$LOG" ]; then
+            { echo "log: $LOG"; echo '```'; tail -80 "$LOG"; echo '```'; } > /tmp/body.md
+            gh issue create --repo "$GITHUB_REPOSITORY" \
+              --title "CI failure $GITHUB_RUN_NUMBER ($GITHUB_SHA)" \
+              --body-file /tmp/body.md || true
+          fi
