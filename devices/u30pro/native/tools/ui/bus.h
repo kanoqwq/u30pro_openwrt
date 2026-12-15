@@ -10,6 +10,7 @@
  * Settings, section "display": theme (index), sleep (seconds: 30 60 120 300 0), wake (single|double|key), lock (0|1), pin
  * ("<salt>:<sha256(salt + PIN)>"), pinlen, touch_flip_x, touch_flip_y, and the wallpaper and glass of wall.h: wp_dim, glass, glass_blur,
  * glass_tint, wp_live, wp_live_pages, and fast_panel (0|1: the panel's high refresh, panel_speed in platform.h).
+ * The language is the web interface's: luci.main.lang (i18n.h), read with the settings and written only when it is chosen on the screen.
  * The connection is served from the UI's own poll loop (no uloop); it is opened again when ubusd goes away. */
 #include <libubox/blobmsg.h>
 #include <libubus.h>
@@ -65,6 +66,30 @@ static void settings_save(void)
 	uci_free_context(c);
 }
 
+/* the language chosen on the screen becomes the web interface's too (luci.main.lang); nothing else of LuCI's settings is touched */
+static void lang_save(void)
+{
+	struct uci_context *c = uci_alloc_context();
+	struct uci_ptr p;
+	char path[64];
+
+	if (!c) return;
+	snprintf(path, sizeof path, "luci.main.lang=%s", LANG_CODES[ui_lang % NLANG]);
+	if (!uci_lookup_ptr(c, &p, path, true) && p.s && !uci_set(c, &p)) uci_commit(c, &p.p, false);
+	uci_free_context(c);
+}
+
+/* luci.main.lang -> ui_lang: Chinese for zh*, English for everything else and when it is not set */
+static void lang_load(struct uci_context *c)
+{
+	struct uci_package *pkg = NULL;
+	struct uci_section *s;
+
+	ui_lang = LANG_EN;
+	if (!uci_load(c, "luci", &pkg) && (s = uci_lookup_section(c, pkg, "main")))
+		ui_lang = lang_from_code(uci_lookup_option_string(c, s, "lang"));
+}
+
 static int pin_hash_ok(const char *s);
 
 static void settings_load(void)
@@ -79,7 +104,9 @@ static void settings_load(void)
 	pin_hash[0] = 0;
 	pin_digits = 0;
 	wp_dim = 30; glass_clear = 50; glass_blur = 50; glass_tint = 0; wp_live = 2; wp_live_pages = -1; fast_panel = 0;
+	ui_lang = LANG_EN;
 	if (!c) return;
+	lang_load(c);
 	if (!uci_load(c, "u30pro_native_control", &pkg) && (s = uci_lookup_section(c, pkg, "display"))) {
 		if ((v = uci_lookup_option_string(c, s, "theme")) && atoi(v) >= 0 && atoi(v) < NTHEMES) theme_idx = atoi(v);
 		if ((v = uci_lookup_option_string(c, s, "sleep")) && *v >= '0' && *v <= '9')

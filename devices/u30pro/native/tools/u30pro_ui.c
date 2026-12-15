@@ -140,6 +140,7 @@ static void settings_save(void)
 	fprintf(f, "home_short=%s\nhome_long=%s\nhome_ms=%d\nhome_double=%s\npower_short=%s\npower_double=%s\n", KEY_ACTIONS[key_short], KEY_ACTIONS[key_long], key_long_ms, KEY_ACTIONS[key_double], KEY_ACTIONS[key_power_short], KEY_ACTIONS[key_power_double]);
 	fprintf(f, "wp_dim=%d\nglass=%d\nglass_blur=%d\nglass_tint=%d\nwp_live=%d\nwp_live_pages=%d\n", wp_dim, glass_clear, glass_blur, glass_tint, wp_live,
 		wp_live_pages);
+	fprintf(f, "lang=%s\n", LANG_CODES[ui_lang % NLANG]);
 	fclose(f);
 	rename(SETTINGS_PATH ".new", SETTINGS_PATH);
 	settings_stamp();
@@ -156,6 +157,7 @@ static void settings_load(void)
 	lock_on = 0;
 	pin_hash[0] = 0;
 	pin_digits = 0;
+	ui_lang = LANG_EN;
 	while (fgets(line, sizeof line, f)) {
 		int v;
 
@@ -177,9 +179,13 @@ static void settings_load(void)
 		else if (sscanf(line, "glass_tint=%d", &v) == 1 && v >= 0 && v < NTINT) glass_tint = v;
 		else if (sscanf(line, "wp_live=%d", &v) == 1 && v >= 0 && v <= 2) wp_live = v;
 		else if (sscanf(line, "wp_live_pages=%d", &v) == 1 && v >= -1 && v <= LIVE_ALL) wp_live_pages = v;
+		else if (sscanf(line, "lang=%15s", s) == 1) ui_lang = lang_from_code(s);
 	}
 	fclose(f);
 }
+
+/* the language is one more line of settings.kv here; on the device it is LuCI's (bus.h) */
+static void lang_save(void) { settings_save(); }
 #else
 #include "ui/bus.h"
 #endif
@@ -1044,6 +1050,7 @@ static void do_action(int id)
 		break;
 	case H_PIN_SET: pin_after_lock = 0; pin_open(PIN_NEW); break;
 	case H_THEME: theme_idx = (theme_idx + 1) % NTHEMES; bg_build(); settings_save(); wp_check(); toast_show(TH()->name, TH()->a, 1500); break;
+	case H_LANG: ui_lang = (ui_lang + 1) % NLANG; printf("TOUCH lang %s\n", LANG_CODES[ui_lang]); fflush(stdout); lang_save(); toast_show(LANG_NAMES[ui_lang], TH()->a, 1500); break;
 	case H_GLASS: glass_clear = glass_clear >= 80 ? 20 : glass_clear + 15; settings_save(); wp_check(); break;
 	case H_GLASS_BLUR: glass_blur = glass_blur >= 100 ? 0 : glass_blur + 25; settings_save(); wp_check(); break;
 	case H_GLASS_TINT: glass_tint = (glass_tint + 1) % NTINT; settings_save(); wp_check(); break;
@@ -1710,14 +1717,14 @@ static void detect_events(void)
 	if (D.relay_state != p.relay) {
 		char m[64];
 
-		if (D.relay_state == 2) { snprintf(m, sizeof m, "中继已连接 %.20s", D.relay_ssid); toast_show(m, C_OK, 3000); }
+		if (D.relay_state == 2) { snprintf(m, sizeof m, TR("中继已连接 %.20s"), D.relay_ssid); toast_show(m, C_OK, 3000); }
 		else if (p.relay == 2) toast_show("Wi-Fi 中继已断开", C_WARN, 3000);
 		p.relay = D.relay_state;
 	}
 	if (D.bat_pct >= 0 && D.bat_pct <= 15 && !D.charging && !p.low) {
 		char m[48];
 
-		snprintf(m, sizeof m, "电量低 %d%%", D.bat_pct);
+		snprintf(m, sizeof m, TR("电量低 %d%%"), D.bat_pct);
 		toast_show(m, C_BAD, 5000);
 		p.low = 1;
 	}
@@ -2243,6 +2250,7 @@ static void ui_cmd_line(const char *cmd)
 			if (notice[0] && asleep) wake();
 		}
 		else if (sscanf(line, "theme %d", &a) == 1 && a >= 0 && a < NTHEMES) { theme_idx = a; bg_build(); }
+		else if (!strncmp(line, "lang ", 5)) ui_lang = lang_from_code(line + 5);	/* this session only; the setting is luci.main.lang */
 		else if (sscanf(line, "fps %d", &a) == 1) {
 			fps_badge = a != 0;
 			badge_mhz = (int)(rd_long("/sys/module/u30pro_nv3002c/parameters/spi_hz", 0) / 1000000);

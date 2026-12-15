@@ -261,24 +261,27 @@ static void page_display(Cv *c)
 	char v[5][16];
 	int off;
 
-	/* sleep timeout, what a touch does to the dark screen, theme; with a wallpaper (set in the web interface) also the glass and the
-	 * wallpaper itself, and the page scrolls.  The backlight can only be switched on or off, so there is no brightness. */
+	/* sleep timeout, what a touch does to the dark screen, theme, language (shared with the web interface: i18n.h); with a wallpaper (set
+	 * in the web interface) also the glass and the wallpaper itself.  The page scrolls.  The backlight can only be switched on or off, so
+	 * there is no brightness. */
 	title_sub(c, "显示");
-	off = wp_on ? scroll_begin(1) : 0;
+	off = scroll_begin(1);
 	setting_row(c, 54 - off, H_SLEEP, "息屏", OFF_NAMES[off_idx % NOFF]);
 	setting_row(c, 106 - off, H_WAKE, "触摸亮屏", WAKE_NAMES[wake_idx % NWAKE]);
 	setting_row(c, 158 - off, H_THEME, "主题", th->name);
+	/* the value names each language in itself ("English", "中文"), so that it can be found whichever one the screen shows */
+	setting_row(c, 210 - off, H_LANG, "语言", LANG_NAMES[ui_lang % NLANG]);
 	if (wp_on) {
 		snprintf(v[0], sizeof v[0], "%d%%", glass_clear);
 		snprintf(v[1], sizeof v[1], "%d", glass_blur);
 		snprintf(v[2], sizeof v[2], "%d%%", wp_dim);
-		setting_row(c, 210 - off, H_GLASS, "玻璃透明度", v[0]);
-		setting_row(c, 262 - off, H_GLASS_BLUR, "玻璃模糊", v[1]);
-		setting_row(c, 314 - off, H_GLASS_TINT, "玻璃颜色", TINT_NAMES[glass_tint % NTINT]);
-		setting_row(c, 366 - off, H_WP_DIM, "壁纸压暗", v[2]);
-		if (lw.n > 1) setting_row(c, 418 - off, H_WP_LIVE, "动态壁纸", LIVE_NAMES[live_preset()]);
-		scroll_end(c, 1, lw.n > 1 ? 470 : 418);
-	}
+		setting_row(c, 262 - off, H_GLASS, "玻璃透明度", v[0]);
+		setting_row(c, 314 - off, H_GLASS_BLUR, "玻璃模糊", v[1]);
+		setting_row(c, 366 - off, H_GLASS_TINT, "玻璃颜色", TINT_NAMES[glass_tint % NTINT]);
+		setting_row(c, 418 - off, H_WP_DIM, "壁纸压暗", v[2]);
+		if (lw.n > 1) setting_row(c, 470 - off, H_WP_LIVE, "动态壁纸", LIVE_NAMES[live_preset()]);
+		scroll_end(c, 1, lw.n > 1 ? 522 : 470);
+	} else scroll_end(c, 1, 262);
 }
 
 static void page_lock(Cv *c)
@@ -433,7 +436,7 @@ static void page_about(Cv *c)
 	TXTC(c, FB22, 120, y, "U30 Pro", C_TXT);
 	TXTC(c, FN14, 120, y + 20, "OpenWrt", C_DIM);
 	snprintf(ver, sizeof ver, "%.*s", (int)n, D.kernel);
-	snprintf(b, sizeof b, "Linux %s%s%s", ver, D.slot[0] ? " · 槽位 " : "", D.slot[0] ? D.slot : "");
+	snprintf(b, sizeof b, "Linux %s%s%s", ver, D.slot[0] ? TR(" · 槽位 ") : "", D.slot[0] ? D.slot : "");
 	gx_fit(FN14, b, 156, fit, sizeof fit);
 	TXTC(c, FN14, 120, y + 40, fit, C_DIM);
 	/* the web interface: its address on a card that shows the QR code when hotspot clients may open it */

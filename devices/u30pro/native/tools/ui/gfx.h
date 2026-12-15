@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include "i18n.h"
 
 /* What of the wallpaper a pixel shows, for the canvases that track it (cv_track): kw/255 of the plain ground (wk 1 the wallpaper, 2 the frosted
  * one) at the pixel itself and kg/255 of a glass backdrop (gk 1 glass, 2 thin glass) sampled at sx, sy.  Every drawing over the pixel covers
@@ -337,21 +338,24 @@ static const UiGlyph *gx_glyph(const UiFont *f, uint32_t cp)
 	return g;
 }
 
-/* every character of s has its own glyph in f (no placeholder box) */
+/* every character of s (as shown: i18n.h) has its own glyph in f (no placeholder box) */
 static int gx_has_all(const UiFont *f, const char *s)
 {
 	uint32_t cp;
 
+	s = tr(s);
 	for (int n; (n = gx_utf8(s, &cp)) > 0; s += n)
 		if (!gx_find(f, cp) && !(gx_t2s(cp) && gx_find(f, gx_t2s(cp)))) return 0;
 	return 1;
 }
 
+/* the text functions draw and measure s in the selected language (i18n.h) */
 static int gx_text_w(const UiFont *f, const char *s)
 {
 	int w = 0;
 	uint32_t cp;
 
+	s = tr(s);
 	for (int n; (n = gx_utf8(s, &cp)) > 0; s += n) {
 		const UiGlyph *g = gx_glyph(f, cp);
 
@@ -369,6 +373,7 @@ static int gx_text(Cv *c, const UiFont *f, int x, int base, const char *s, uint3
 	int x0 = x, sh = gx_shadow && ((col >> 16 & 255) * 299 + (col >> 8 & 255) * 587 + (col & 255) * 114) / 1000 > 128 ? gx_shadow : 0;
 	uint32_t cp;
 
+	s = tr(s);
 	for (int n; (n = gx_utf8(s, &cp)) > 0; s += n) {
 		const UiGlyph *g = gx_glyph(f, cp);
 
@@ -413,7 +418,7 @@ static int gx_text_r(Cv *c, const UiFont *f, int rx, int base, const char *s, ui
 /* copy of s shortened with an ellipsis so that it fits max_w pixels */
 static void gx_fit(const UiFont *f, const char *s, int max_w, char *out, size_t cap)
 {
-	size_t len = strlen(s);
+	size_t len = strlen(s = tr(s));
 
 	if (len >= cap) len = cap - 1;
 	memcpy(out, s, len);

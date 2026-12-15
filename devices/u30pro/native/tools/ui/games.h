@@ -341,9 +341,9 @@ static void g2048_render(Cv *c)
 {
 	char b[48];
 	gm_grad_bg(c, 0x0D1524, 0x070B14);
-	snprintf(b, sizeof b, "得分 %d", g2048.score);
+	snprintf(b, sizeof b, TR("得分 %d"), g2048.score);
 	TXTR(c, FN12, 114, 39, b, TH()->a);
-	snprintf(b, sizeof b, "最高 %d", game_best[GAME_2048]);
+	snprintf(b, sizeof b, TR("最高 %d"), game_best[GAME_2048]);
 	TXT(c, FN12, 122, 39, b, C_DIM);
 
 	const float bx = 52.f, by = 52.f, gap = 4.f, cell = 29.f;
@@ -382,13 +382,13 @@ static void g2048_render(Cv *c)
 	gm_btn(c, 124.f, 196.f, 52.f, 20.f, C_CARD, 24, C_CARD, 36, FN12, "退出", C_DIM);
 
 	if (g2048.state == 1) {
-		snprintf(b, sizeof b, "当前得分 %d", g2048.score);
+		snprintf(b, sizeof b, TR("当前得分 %d"), g2048.score);
 		gm_modal_draw(c, "暂停", b, "继续", TH()->a, "重开", C_CARD, "退出", C_CARD);
 	} else if (g2048.state == 2) {
-		snprintf(b, sizeof b, "达成 2048 · 得分 %d", g2048.score);
+		snprintf(b, sizeof b, TR("达成 2048 · 得分 %d"), g2048.score);
 		gm_modal_draw(c, "恭喜通关", b, "继续挑战", C_OK, "重开", C_CARD, "退出", C_CARD);
 	} else if (g2048.state == 3) {
-		snprintf(b, sizeof b, "得分 %d · 最高 %d", g2048.score, game_best[GAME_2048]);
+		snprintf(b, sizeof b, TR("得分 %d · 最高 %d"), g2048.score, game_best[GAME_2048]);
 		gm_modal_draw(c, "游戏结束", b, "再来一局", TH()->a, "退出", C_CARD, NULL, 0);
 	}
 }
@@ -699,15 +699,15 @@ static void gsnk_render(Cv *c)
 	/* Compact top HUD pill tucked cleanly inside top bezel chord */
 	gx_rrect(c, 76.f, 20.f, 88.f, 16.f, 8.f, 0x0A1525, 224);
 	gx_rrect_line(c, 76.f, 20.f, 88.f, 16.f, 8.f, 1.f, C_CARD, 44);
-	snprintf(b, sizeof b, "分 %d", gsnk.score);
+	snprintf(b, sizeof b, TR("分 %d"), gsnk.score);
 	TXT(c, FN12, 83, 32, b, C_OK);
 	TXTR(c, FN12, 157, 32, gsnk.wrap ? "穿墙" : "撞墙", gsnk.wrap ? TH()->a : C_WARN);
 
 	if (gsnk.state == 1) {
-		snprintf(b, sizeof b, "得分 %d · 最高 %d", gsnk.score, game_best[GAME_SNAKE]);
+		snprintf(b, sizeof b, TR("得分 %d · 最高 %d"), gsnk.score, game_best[GAME_SNAKE]);
 		gm_modal_draw(c, "暂停", b, "继续", TH()->a, "重开", C_CARD, "退出", C_CARD);
 	} else if (gsnk.state == 2) {
-		snprintf(b, sizeof b, "得分 %d · 最高 %d", gsnk.score, game_best[GAME_SNAKE]);
+		snprintf(b, sizeof b, TR("得分 %d · 最高 %d"), gsnk.score, game_best[GAME_SNAKE]);
 		gm_modal_draw(c, "游戏结束", b, "再来一局", TH()->a, "退出", C_CARD, NULL, 0);
 	}
 }
@@ -994,10 +994,10 @@ static void gtet_render(Cv *c)
 	gm_btn(c, 86.f, 196.f, 68.f, 20.f, TH()->a, 54, TH()->a, 120, FN12, "速降", C_TXT);
 
 	if (gtet.state == 1) {
-		snprintf(b, sizeof b, "得分 %d · 消行 %d", gtet.score, gtet.lines);
+		snprintf(b, sizeof b, TR("得分 %d · 消行 %d"), gtet.score, gtet.lines);
 		gm_modal_draw(c, "暂停", b, "继续", TH()->a, "重开", C_CARD, "退出", C_CARD);
 	} else if (gtet.state == 2) {
-		snprintf(b, sizeof b, "得分 %d · 最高 %d", gtet.score, game_best[GAME_TETRIS]);
+		snprintf(b, sizeof b, TR("得分 %d · 最高 %d"), gtet.score, game_best[GAME_TETRIS]);
 		gm_modal_draw(c, "游戏结束", b, "再来一局", TH()->a, "退出", C_CARD, NULL, 0);
 	}
 }
@@ -1473,7 +1473,7 @@ static void gbrk_render(Cv *c)
 		TXTC(c, FN16, 124, 34, "打砖块", C_TXT);
 		gx_line(c, 86.f, 24.f, 80.f, 29.f, 2.f, C_DIM, 255);
 		gx_line(c, 80.f, 29.f, 86.f, 34.f, 2.f, C_DIM, 255);
-		snprintf(b, sizeof b, "最高 %d", game_best[GAME_BREAKOUT]);
+		snprintf(b, sizeof b, TR("最高 %d"), game_best[GAME_BREAKOUT]);
 		TXTC(c, FN12, 120, 52, b, 0xFACC15);
 		for (int i = 0; i < 8; i++) {
 			int r = i / 4, col = i % 4;
@@ -1499,8 +1499,8 @@ static void gbrk_render(Cv *c)
 	gx_arc(c, 120.f, 120.f, BRK_PAD_R, 2.f, BRK_ARC_MIN, BRK_ARC_MAX, C_CARD, 30, 1);
 
 	/* Top HUD */
-	if (gbrk.random_mode) snprintf(b, sizeof b, "自由%d", gbrk.level);
-	else snprintf(b, sizeof b, "第%d关", gbrk.level);
+	if (gbrk.random_mode) snprintf(b, sizeof b, TR("自由%d"), gbrk.level);
+	else snprintf(b, sizeof b, TR("第%d关"), gbrk.level);
 	TXTR(c, FN12, 108, 34, b, C_DIM);
 	snprintf(b, sizeof b, "%d", gbrk.score);
 	TXT(c, FN12, 114, 34, b, 0xFACC15);
@@ -1555,10 +1555,10 @@ static void gbrk_render(Cv *c)
 		TXTC(c, FN12, 120, 154, "沿弧拖动发球", C_DIM);
 
 	if (gbrk.state == 3) {
-		snprintf(b, sizeof b, "%s%d · 得分 %d", gbrk.random_mode ? "自由" : "第", gbrk.level, gbrk.score);
+		snprintf(b, sizeof b, TR("%s%d · 得分 %d"), TR(gbrk.random_mode ? "自由" : "第"), gbrk.level, gbrk.score);
 		gm_modal_draw(c, "暂停", b, "继续", TH()->a, "返回选关", C_CARD, "退出", C_CARD);
 	} else if (gbrk.state == 4) {
-		snprintf(b, sizeof b, "得分 %d · 最高 %d", gbrk.score, game_best[GAME_BREAKOUT]);
+		snprintf(b, sizeof b, TR("得分 %d · 最高 %d"), gbrk.score, game_best[GAME_BREAKOUT]);
 		gm_modal_draw(c, "游戏结束", b, "再来一局", TH()->a, "返回选关", C_CARD, NULL, 0);
 	}
 }
@@ -1750,7 +1750,7 @@ static void gmn_render(Cv *c)
 	gm_grad_bg(c, 0x0C1422, 0x070C15);
 
 	int left = gmn.total_mines - gmn.flags;
-	snprintf(b, sizeof b, "雷 %02d", left < 0 ? 0 : left);
+	snprintf(b, sizeof b, TR("雷 %02d"), left < 0 ? 0 : left);
 	TXTR(c, FN12, 114, 33, b, C_BAD);
 	int sec = (int)gmn.elapsed;
 	snprintf(b, sizeof b, "%02d:%02d", sec / 60, sec % 60);
@@ -1799,10 +1799,10 @@ static void gmn_render(Cv *c)
 		static const char *const dnxt[3] = { "切换 7x7", "切换 8x8", "切回 6x6" };
 		gm_modal_draw(c, "暂停", dcur[gmn.diff], "继续", TH()->a, dnxt[gmn.diff], C_CARD, "退出", C_CARD);
 	} else if (gmn.state == 2) {
-		snprintf(b, sizeof b, "用时 %d秒 · 最快 %d秒", (int)gmn.elapsed, game_best[GAME_MINES]);
+		snprintf(b, sizeof b, TR("用时 %d秒 · 最快 %d秒"), (int)gmn.elapsed, game_best[GAME_MINES]);
 		gm_modal_draw(c, "排雷成功", b, "再来一局", C_OK, "退出", C_CARD, NULL, 0);
 	} else if (gmn.state == 3) {
-		snprintf(b, sizeof b, "已揭开 %d 格", gmn.revealed);
+		snprintf(b, sizeof b, TR("已揭开 %d 格"), gmn.revealed);
 		gm_modal_draw(c, "踩雷了", b, "再来一局", C_BAD, "退出", C_CARD, NULL, 0);
 	}
 }
@@ -2081,10 +2081,10 @@ static void gflp_render(Cv *c)
 	if (gflp.state == 0) TXTC(c, FN12, 120, 166, "轻点屏幕起飞", C_TXT);
 
 	if (gflp.state == 2) {
-		snprintf(b, sizeof b, "得分 %d · 最高 %d", gflp.score, game_best[GAME_FLAPPY]);
+		snprintf(b, sizeof b, TR("得分 %d · 最高 %d"), gflp.score, game_best[GAME_FLAPPY]);
 		gm_modal_draw(c, "暂停", b, "继续", TH()->a, "重开", C_CARD, "退出", C_CARD);
 	} else if (gflp.state == 3) {
-		snprintf(b, sizeof b, "得分 %d · 最高 %d", gflp.score, game_best[GAME_FLAPPY]);
+		snprintf(b, sizeof b, TR("得分 %d · 最高 %d"), gflp.score, game_best[GAME_FLAPPY]);
 		gm_modal_draw(c, "游戏结束", b, "再来一局", C_OK, "退出", C_CARD, NULL, 0);
 	}
 }

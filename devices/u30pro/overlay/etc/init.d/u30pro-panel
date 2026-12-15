@@ -20,5 +20,6 @@ start_service() {
     procd_set_param stderr 1
     procd_close_instance
 }
-service_triggers() { procd_add_reload_trigger u30pro_native_control; }
+# luci: the language (luci.main.lang) is shared with the web interface (tools/ui/i18n.h)
+service_triggers() { procd_add_reload_trigger u30pro_native_control luci; }
 reload_service() { ubus call u30pro.panel reload; }

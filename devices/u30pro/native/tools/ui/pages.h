@@ -28,7 +28,7 @@ enum { H_NONE, H_WIFI_TOGGLE, H_QR, H_RECONNECT, H_SLEEP, H_THEME, H_REBOOT, H_C
        H_SMS_REFRESH, H_QR_ADMIN, H_BACK, H_SHEET_CLOSE, H_OPEN_SMS, H_OPEN_POWER, H_WAKE, H_LOCK_TOGGLE, H_PIN_SET, H_RELAY_TOGGLE, H_BYPASS,
        H_SIG_RAT, H_OPEN_BATLOG, H_GLASS, H_GLASS_BLUR, H_GLASS_TINT, H_WP_DIM, H_WP_LIVE,
        H_POWER_OFF, H_POWER_RESTART, H_POWER_CANCEL, H_POWER_CONFIRM, H_CALL_IGNORE, H_CALL_HANGUP, H_DATA_SIM0, H_DATA_SIM1, H_DATA_SIM2, H_DATA_SIM3,
-       H_TRAFFIC_OK, H_OPEN_TRAFFIC, H_WIFI_SLEEP_OPEN, H_DATA_TOGGLE, H_DATA_CONFIRM, H_DATA_CANCEL, H_SIM_PIN_OK,
+       H_TRAFFIC_OK, H_OPEN_TRAFFIC, H_WIFI_SLEEP_OPEN, H_DATA_TOGGLE, H_DATA_CONFIRM, H_DATA_CANCEL, H_SIM_PIN_OK, H_LANG,
        H_SMS_ROW = 100, H_GOTO = 200, H_FN = 300, H_PIN = 500, H_BH_RANGE = 600, H_WIFI_SLEEP_TIME = 700, H_GAME = 800 };
 /* keys of the PIN pad: H_PIN + 0..9 digits, then delete, confirm and cancel (setting a new PIN), back (unlock pad -> lock screen) */
 enum { PIN_DEL = 10, PIN_OK, PIN_CANCEL, PIN_BACK };
@@ -299,18 +299,29 @@ static void title_sub(Cv *c, const char *name)
 #define ROW_W 168
 
 /* a settings row (watch style): a full-width platter 44 px high, the name on the left, the value on the right in the accent colour (or the
- * name alone, centred, for an action) */
+ * name alone, centred, for an action).  A name that does not fit beside its value (a longer translation) steps down to 14 px, then is
+ * shortened with an ellipsis; the value always stays whole. */
 static void setting_row(Cv *c, int y, int id, const char *name, const char *value)
 {
 	const int x = ROW_X, w = ROW_W, h = 44;
+	char fit[64];
 
 	card_p(c, (float)x, (float)y, (float)w, (float)h, 22.f, id);
 	hit_add(x, y, w, h, id, 0, 0);
 	hit_fb(FB_BG, 0, 0, 0, 0, 0);
 	if (value && value[0]) {
-		TXT(c, FN16, x + 18, y + 28, name, C_TXT);
+		int room = w - 36 - gx_text_w(FN16, value) - 8;
+
+		if (gx_text_w(FN16, name) <= room) TXT(c, FN16, x + 18, y + 28, name, C_TXT);
+		else {
+			gx_fit(FN14, name, room, fit, sizeof fit);
+			TXT(c, FN14, x + 18, y + 27, fit, C_TXT);
+		}
 		TXTR(c, FN16, x + w - 18, y + 28, value, TH()->a);
-	} else TXTM(c, FN16, x + w / 2, y + 22, name, C_TXT);
+	} else {
+		gx_fit(FN16, name, w - 24, fit, sizeof fit);
+		TXTM(c, FN16, x + w / 2, y + 22, fit, C_TXT);
+	}
 }
 
 /* eased on/off state of a tile or switch (time constant 70 ms), so a toggle slides between its two looks instead of jumping; a control seen
@@ -367,7 +378,13 @@ static void setting_toggle(Cv *c, int y, int id, const char *name, int on, int b
 	card_p(c, (float)x, (float)y, (float)w, (float)h, 22.f, id);
 	hit_add(x, y, w, h, id, 0, 0);
 	hit_fb(FB_BG, 0, 0, 0, 0, 0);
-	TXT(c, FN16, x + 18, y + 28, name, C_TXT);
+	char fit[64];
+
+	if (gx_text_w(FN16, name) <= w - 18 - 62) TXT(c, FN16, x + 18, y + 28, name, C_TXT);
+	else {
+		gx_fit(FN14, name, w - 18 - 62, fit, sizeof fit);
+		TXT(c, FN14, x + 18, y + 27, fit, C_TXT);
+	}
 	toggle_sw(c, (float)(x + w - 54), (float)y + 9.f, on, id, busy);
 }
 
@@ -614,7 +631,7 @@ static void page_home(Cv *c)
 		localtime_r(&t, &tm);
 		snprintf(b, sizeof b, "%02d:%02d", tm.tm_hour, tm.tm_min);
 		TXTC(c, FB56, 120, 97, b, C_TXT);
-		snprintf(b, sizeof b, "%d月%d日 %s", tm.tm_mon + 1, tm.tm_mday, wday_name(tm.tm_wday));
+		tr_date(b, sizeof b, tm.tm_mon, tm.tm_mday, wday_name(tm.tm_wday));
 		home_date(c, b);
 	} else {
 		snprintf(b, sizeof b, "%ld:%02ld", D.uptime / 3600, (D.uptime % 3600) / 60);
@@ -847,7 +864,7 @@ static void page_traffic(Cv *c)
     if (D.traffic.limit) fmt_traffic_pair(D.traffic.used, D.traffic.limit, text, sizeof text);
     else {
         char used[32];fmt_traffic(D.traffic.used, used, sizeof used);
-        snprintf(text, sizeof text, "已用 %s", used);
+        snprintf(text, sizeof text, TR("已用 %s"), used);
     }
     gx_fit(FN12, text, 144, fit, sizeof fit);
     TXTC(c, FN12, 120, 192, fit, C_DIM);
@@ -865,7 +882,7 @@ static void page_traffic_detail(Cv *c)
     if (D.traffic.plan[0]) snprintf(text, sizeof text, "%s", D.traffic.plan);
     else if (D.traffic.limit) {
         fmt_traffic(D.traffic.limit, used, sizeof used);
-        snprintf(text, sizeof text, "套餐 %s", used);
+        snprintf(text, sizeof text, TR("套餐 %s"), used);
     } else snprintf(text, sizeof text, "未设置套餐额度");
     gx_fit(FN14, text, 144, fit, sizeof fit);
     TXTC(c, FN14, 120, 94 - off, fit, C_DIM);
@@ -874,7 +891,7 @@ static void page_traffic_detail(Cv *c)
     TXTC(c, FN14, 120, 142 - off, D.traffic.limit ? "本周期剩余" : "本周期已用", C_DIM);
     if (D.traffic.limit) traffic_bar(c, 153 - off);
     fmt_traffic(D.traffic.used, used, sizeof used);
-    snprintf(text, sizeof text, D.traffic.limit ? "已用 %s" : "不限量", used);
+    snprintf(text, sizeof text, TR(D.traffic.limit ? "已用 %s" : "不限量"), used);
     TXTC(c, FN14, 120, 175 - off, text, C_TXT);
     TXTC(c, FN14, 120, 207 - off, "上滑查看明细", C_DIM);
     const char *labels[] = {"今日用量", "本月用量", "下次重置", "网卡累计下行", "网卡累计上行"};
@@ -895,7 +912,7 @@ static void page_traffic_detail(Cv *c)
 static void draw_sim_pin_alert(Cv *c, int slot)
 {
     char label[48];
-    snprintf(label, sizeof label, "SIM %d 已锁定", slot);
+    snprintf(label, sizeof label, TR("SIM %d 已锁定"), slot);
     TXTC(c, FN16, 120, 65, label, C_WARN);
     TXTC(c, FN14, 120, 103, "请前往网页后台", C_TXT);
     TXTC(c, FN14, 120, 127, "SIM 卡管理", C_TXT);
@@ -916,7 +933,7 @@ static void draw_traffic_alert(Cv *c)
     gx_rrect(c, 118.5f, 33, 3, 13, 1.5f, accent, 255);
     gx_circle(c, 120, 51, 1.8f, accent, 255);
     TXTC(c, FN16, 120, 86, "流量提醒", C_TXT);
-    snprintf(text, sizeof text, "%s · %s", D.traffic.label, D.traffic.daily ? "今日" : "本周期");
+    snprintf(text, sizeof text, "%s · %s", TR(D.traffic.label), TR(D.traffic.daily ? "今日" : "本周期"));
     gx_fit(FN14, text, 174, fit, sizeof fit);
     TXTC(c, FN14, 120, 108, fit, C_DIM);
     fmt_traffic(D.traffic.alert_used, text, sizeof text);
@@ -986,8 +1003,8 @@ static void page_wifi(Cv *c)
     setting_row(c,y,H_WIFI_SLEEP_OPEN,"自动休眠",wifi_sleep_label());
     y += 44 + 26;
 	/* "5 GHz" -> "5G" keeps the line short */
-	if (D.channel) snprintf(b, sizeof b, "%s%sCH%d · %d 台设备", wifi_band_label(D.wifi_band), wifi_band_label(D.wifi_band)[0] ? " · " : "", D.channel, D.nclients);
-	else snprintf(b, sizeof b, "%d 台设备", D.nclients);
+	if (D.channel) snprintf(b, sizeof b, TR("%s%sCH%d · %d 台设备"), wifi_band_label(D.wifi_band), wifi_band_label(D.wifi_band)[0] ? " · " : "", D.channel, D.nclients);
+	else snprintf(b, sizeof b, TR("%d 台设备"), D.nclients);
 	gx_fit(FN14, b, 150, fit, sizeof fit);
 	TXTC(c, FN14, 120, y, fit, C_DIM);
 	for (int i = 0; i < D.nclients && i < 6; i++) {
@@ -1015,7 +1032,7 @@ static void page_wifi(Cv *c)
 		int on = g_ms < relay_busy_until ? relay_want : D.relay_on;
 		const char *state = D.relay_state == 2 && on ? "已连接" : (on ? "正在连接" : "上级网络");
 
-		snprintf(b, sizeof b, "%s %s", state, D.relay_state == 2 && on && D.relay_ssid[0] ? D.relay_ssid : D.relay_cfg);
+		snprintf(b, sizeof b, "%s %s", TR(state), D.relay_state == 2 && on && D.relay_ssid[0] ? D.relay_ssid : D.relay_cfg);
 		gx_fit(FN14, b, 150, fit, sizeof fit);
 		TXTC(c, FN14, 120, y, fit, D.relay_state == 2 && on ? C_OK : C_DIM);
 	}
@@ -1076,7 +1093,7 @@ static void page_power(Cv *c)
 		if (hours > 0.f && hours < 99.f) {
 			int mins = (int)(hours * 60.f);
 
-			snprintf(est, sizeof est, D.charging ? " · 约%d时%02d分充满" : " · 可用约%d时%02d分", mins / 60, mins % 60);
+			snprintf(est, sizeof est, TR(D.charging ? " · 约%d时%02d分充满" : " · 可用约%d时%02d分"), mins / 60, mins % 60);
 		}
 	}
 	if (D.chg_paused) state = "温度过高 · 已暂停充电";
@@ -1086,7 +1103,7 @@ static void page_power(Cv *c)
 	else if (D.chg_online && D.chg_limited) state = "已按上限暂停充电";
 	else if (D.full) state = "已充满";
 	else state = D.charging ? "充电中" : (D.chg_online ? "已接电源" : "电池供电");
-	snprintf(b, sizeof b, "%s%s", state, D.chg_paused || bypass || D.chg_limited || D.chg_pending ? "" : est);
+	snprintf(b, sizeof b, "%s%s", TR(state), D.chg_paused || bypass || D.chg_limited || D.chg_pending ? "" : est);
 	TXTC(c, FN14, 120, 94, b, D.chg_paused ? C_WARN : C_DIM);
 	/* the table: row names on the left, the charger's and the battery's column right-aligned */
 	if (D.chg_online) {
@@ -1121,8 +1138,8 @@ static int bh_range = BH_FULL;
 
 static void fmt_hm(char *b, size_t cap, long s)
 {
-	if (s >= 86400) snprintf(b, cap, "%ld天%ld时", s / 86400, s % 86400 / 3600);
-	else snprintf(b, cap, "%ld时%02ld分", s / 3600, s % 3600 / 60);
+	if (s >= 86400) snprintf(b, cap, TR("%ld天%ld时"), s / 86400, s % 86400 / 3600);
+	else snprintf(b, cap, TR("%ld时%02ld分"), s / 3600, s % 3600 / 60);
 }
 
 static void page_batlog(Cv *c)
@@ -1214,14 +1231,14 @@ static void page_batlog(Cv *c)
 		time_t t = r->t0;
 
 		localtime_r(&t, &tm);
-		snprintf(b, sizeof b, "%d/%d %02d:%02d %s", tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, bh_range == BH_FULL ? "充满后" : "开始充电");
+		snprintf(b, sizeof b, "%d/%d %02d:%02d %s", tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, TR(bh_range == BH_FULL ? "充满后" : "开始充电"));
 	}
 	gx_fit(FN14, b, 180, fit, sizeof fit);
 	TXTC(c, FN14, 120, 185, fit, C_DIM);
 	/* the use on battery */
 	if (r->onbat_s >= 60) {
 		fmt_hm(b2, sizeof b2, r->onbat_s);
-		snprintf(b, sizeof b, "电池 %s · 掉%d%%", b2, r->used);
+		snprintf(b, sizeof b, TR("电池 %s · 掉%d%%"), b2, r->used);
 	} else snprintf(b, sizeof b, "一直接着电源");
 	gx_fit(FN14, b, 160, fit, sizeof fit);
 	TXTC(c, FN14, 120, 204, fit, C_TXT);
@@ -1283,14 +1300,14 @@ static void page_system(Cv *c)
 	ring_gauge(c, 82, 88, 28, D.cpu_pct, sm_cpu, "处理器", th->a);
 	ring_gauge(c, 158, 88, 28, D.mem_pct, sm_mem, "内存", th->b);
 	fmt_duration(D.uptime, d, sizeof d);
-	snprintf(b, sizeof b, "运行 %s", d);
+	snprintf(b, sizeof b, TR("运行 %s"), d);
 	TXTC(c, FN16, 120, 168, b, C_TXT);
 	{
 		char ver[40];
 		size_t n = strcspn(D.kernel, "-");	/* 6.12.94-u30pro-p1 -> 6.12.94 */
 
 		snprintf(ver, sizeof ver, "%.*s", (int)n, D.kernel);
-		snprintf(b, sizeof b, "Linux %s%s%s", ver, D.slot[0] ? " · 槽位 " : "", D.slot[0] ? D.slot : "");
+		snprintf(b, sizeof b, "Linux %s%s%s", ver, D.slot[0] ? TR(" · 槽位 ") : "", D.slot[0] ? D.slot : "");
 	}
 	{
 		char fit[96];
@@ -1298,8 +1315,8 @@ static void page_system(Cv *c)
 		gx_fit(FN14, b, 156, fit, sizeof fit);
 		TXTC(c, FN14, 120, 185, fit, C_DIM);
 	}
-	if (D.temp_c > -50.f) snprintf(b, sizeof b, "负载 %.2f · %.0f°C", D.load1, D.temp_c);
-	else snprintf(b, sizeof b, "负载 %.2f · 内存 %d MB", D.load1, D.mem_total_mb);
+	if (D.temp_c > -50.f) snprintf(b, sizeof b, TR("负载 %.2f · %.0f°C"), D.load1, D.temp_c);
+	else snprintf(b, sizeof b, TR("负载 %.2f · 内存 %d MB"), D.load1, D.mem_total_mb);
 	TXTC(c, FN14, 120, 207, b, C_DIM);
 }
 
@@ -1369,7 +1386,7 @@ static void ov_qr(Cv *c)
 	{
 		char fit[96], label[64];
 
-		snprintf(label, sizeof label, "管理页面 %s", D.lan_ip);
+		snprintf(label, sizeof label, TR("管理页面 %s"), D.lan_ip);
 		gx_fit(FN14, ov_arg >= 2 ? plugs[(ov_arg - 2) % (nplug > 0 ? nplug : 1)].title : (ov_arg == 1 ? label : D.ssid), 150, fit, sizeof fit);
 		TXTC(c, FN14, 120, 198, fit, C_TXT);
 		TXTC(c, FN14, 120, 215, "点按关闭", C_DIM);

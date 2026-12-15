@@ -28,9 +28,10 @@ start_service() {
 	procd_close_instance
 }
 
-# the screen settings (u30pro_native_control.display) changed through uci / reload_config: the screen reads them again
+# the screen settings (u30pro_native_control.display) or the language it shares with the web interface (luci.main.lang)
+# changed through uci / reload_config: the screen reads them again
 service_triggers() {
-	procd_add_reload_trigger u30pro_native_control
+	procd_add_reload_trigger u30pro_native_control luci
 }
 
 reload_service() {

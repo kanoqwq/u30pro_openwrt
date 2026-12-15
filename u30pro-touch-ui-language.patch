@@ -1,0 +1,1005 @@
+diff --git a/devices/u30pro/adaptations.json b/devices/u30pro/adaptations.json
+index 90169ad..7e4941a 100644
+--- a/devices/u30pro/adaptations.json
++++ b/devices/u30pro/adaptations.json
+@@ -21,8 +21,8 @@
+   },
+   "tools/u30pro_ui.c": {
+     "source_sha256": "509f50da062d843c0f59d4d2c62ea856925ae103524e14c0b5ba1a2ac3d188a6",
+-    "sha256": "ebac87750ae9a8f4b3eabee2c5f5ed953bb70cfbd99cfb5766649d0280130e40",
+-    "reason": "Keep native UI/plugin contracts, persistent wallpaper and MU300 action owners. Present the first boot frame before status reads; add a PIN-preserving power menu with explicit confirmation and isolated touch handling, preserving short power and Wi-Fi key actions. Complete an in-flight page destination before the next swipe/key; rebuild destination hit boxes for a new touch and discard an older drag superseded by a page key. Keep the normal animation duration and native input APIs. Wake the still-locked screen on validated kernel power_supply ONLINE edges through a nonblocking netlink FD; startup baseline and repeated/full/limit status changes do not wake or extend idle time. No new polling or timer. Manual direct supply follows the shared charge policy paused field, separately from automatic charge limits; acknowledge real charge actions and failures without optimistic switch state. Backport scene-selectable live wallpaper from 33333s/U30pro-openwrt c0d52d26d71509868c6bd3c3802475cc54f50cb9; preserve legacy wp_live, native plugin/RPC, local theme/i18n/transient notifications and MU300 paths. Web scene masks, backend persistence and native pause/preset behavior stay in sync. Backport 33333s/U30pro-openwrt 3c2759ea98ab9292f8849136cc637fe8d067bd6f and 302d1d120e9a34de440000d22b579a6041e3b957: lossless U3LW v2 tile deltas, tracked background regrounding and pipelined presentation. Preserve v1 JPEG clips, web theme protocol, local i18n, power/charge actions and gesture behavior. Validate malformed streams and allocation retry; regression tests compare actual decoded frames and rendered pixels. Backport optional high refresh from 33333s/U30pro-openwrt 791ca4e20c45b5c5d4e66f18be1b10d580cd74d2: default-off adaptive 96 MHz/TE window, asynchronous double-buffered writes, 50 fps export and 60 fps decode. Retain local MU300 integration, zh/en/tr themed controls and browser window.Response fix. Wait for DMA ownership before reuse/teardown, finish first frame before backlight; drop fast clock on sleep/exit. Center date and optional unread icon as one group; use stable SMS IDs and explicit SIM scope for backend-confirmed mark-read, preserve opened message identity across list reordering, and return from detail to its SMS list before closing the sheet. Event-driven full-screen incoming call presentation with scoped hangup and ignore-by-lifetime; preserve PIN, existing page, and modem AT ownership. Preserve a pending rejection when a separate call arrives behind the currently visible popup. Add board-derived screen data-SIM selection using the existing MU300 card/radio transaction, asynchronous token-scoped completion and no optimistic success or new AT owner. Schedule visible charging-ring animation at the same 16 ms cadence as swipes, allowing the existing opt-in high-refresh clock to engage without requiring a held touch; hidden rings and sleeping/static screens do not request fast frames. Add configurable function short/long and power short actions through the existing event owner and shared button dispatcher; retain power hold, PIN and popup behavior. Recognize single/double press using one pending 500 ms deadline in the existing input loop; keep held power outside configurable actions. Restore fixed immediate single-key actions without the double-click delay; retain configured doubles and protected power holds. Normalize Wi-Fi band labels. Only recognize configured double presses, using a 250 ms window; unmapped rapid singles must all navigate. Send explicit screen hotspot on/off requests so a second runtime snapshot cannot invert user intent during AP/STA reload.; isolated charge-only renderer, no radio/menu/ubus access and explicit normal-display handoff Add the user-provided high-speed rail SVG as a compiled 18px alpha mask inside the home RAT pill; whole-device feed flag, unchanged inactive layout and host-simulator preview controls. Live Pro-only NR0 events now feed the same field through the existing ubus owner; reset on owner/transport loss, no persisted rail state. Add the U30 Pro traffic overview/detail and global traffic dialog, reading the existing ucode accounting/policy projection. Recheck cutoff once per display wake through a token-scoped ubus event; no new polling, radio action or persistent acknowledgement. Preserve native function IDs, locks, incoming calls, power controls and charge-only behavior. Make the traffic overview a compact two-column daily-usage/plan-remaining card with 12px labels and 16px values; match the chart width and round-screen edge clearance. The whole card opens existing traffic details without interfering with swipes, lock or modal priority. Add event-fed battery-only Wi-Fi idle sleep settings and key wake integration; preserve existing function IDs, lock/modal priority, confirmed state and native control ownership. Add the screen data toggle with slot-bound quota confirmation and event-fed WAN intent; move redial to the former theme tile. Add 6 native 240x240 circular-screen mini-games (2048, full-screen Snake, crescent-HUD Tetris, dome Breakout, Minesweeper, Flappy Bird) under FN_GAMES (小游戏) via ui/games.h with 60 fps stepping, persistent best scores, KEY_HOME pause toggle, and automatic pause under higher-priority incoming-call/power/traffic/lock overlays without renumbering existing fn RPC IDs. Send Wi-Fi wake on screen-on and soft/PIN unlock state edges, including touch and RPC wake, without waking radios in charge-only mode or repeating requests during unchanged state writes. Add cache-fed, per-SIM PIN/PUK reminder with web-unlock guidance and acknowledged-state handling; preserve lock, call, power, charge-only and traffic priority."
++    "sha256": "8591b24e4841172cb678165b978d73b4541018d7cbf79dbbef7ba37b6d5d88e9",
++    "reason": "Keep native UI/plugin contracts, persistent wallpaper and MU300 action owners. Present the first boot frame before status reads; add a PIN-preserving power menu with explicit confirmation and isolated touch handling, preserving short power and Wi-Fi key actions. Complete an in-flight page destination before the next swipe/key; rebuild destination hit boxes for a new touch and discard an older drag superseded by a page key. Keep the normal animation duration and native input APIs. Wake the still-locked screen on validated kernel power_supply ONLINE edges through a nonblocking netlink FD; startup baseline and repeated/full/limit status changes do not wake or extend idle time. No new polling or timer. Manual direct supply follows the shared charge policy paused field, separately from automatic charge limits; acknowledge real charge actions and failures without optimistic switch state. Backport scene-selectable live wallpaper from 33333s/U30pro-openwrt c0d52d26d71509868c6bd3c3802475cc54f50cb9; preserve legacy wp_live, native plugin/RPC, local theme/i18n/transient notifications and MU300 paths. Web scene masks, backend persistence and native pause/preset behavior stay in sync. Backport 33333s/U30pro-openwrt 3c2759ea98ab9292f8849136cc637fe8d067bd6f and 302d1d120e9a34de440000d22b579a6041e3b957: lossless U3LW v2 tile deltas, tracked background regrounding and pipelined presentation. Preserve v1 JPEG clips, web theme protocol, local i18n, power/charge actions and gesture behavior. Validate malformed streams and allocation retry; regression tests compare actual decoded frames and rendered pixels. Backport optional high refresh from 33333s/U30pro-openwrt 791ca4e20c45b5c5d4e66f18be1b10d580cd74d2: default-off adaptive 96 MHz/TE window, asynchronous double-buffered writes, 50 fps export and 60 fps decode. Retain local MU300 integration, zh/en/tr themed controls and browser window.Response fix. Wait for DMA ownership before reuse/teardown, finish first frame before backlight; drop fast clock on sleep/exit. Center date and optional unread icon as one group; use stable SMS IDs and explicit SIM scope for backend-confirmed mark-read, preserve opened message identity across list reordering, and return from detail to its SMS list before closing the sheet. Event-driven full-screen incoming call presentation with scoped hangup and ignore-by-lifetime; preserve PIN, existing page, and modem AT ownership. Preserve a pending rejection when a separate call arrives behind the currently visible popup. Add board-derived screen data-SIM selection using the existing MU300 card/radio transaction, asynchronous token-scoped completion and no optimistic success or new AT owner. Schedule visible charging-ring animation at the same 16 ms cadence as swipes, allowing the existing opt-in high-refresh clock to engage without requiring a held touch; hidden rings and sleeping/static screens do not request fast frames. Add configurable function short/long and power short actions through the existing event owner and shared button dispatcher; retain power hold, PIN and popup behavior. Recognize single/double press using one pending 500 ms deadline in the existing input loop; keep held power outside configurable actions. Restore fixed immediate single-key actions without the double-click delay; retain configured doubles and protected power holds. Normalize Wi-Fi band labels. Only recognize configured double presses, using a 250 ms window; unmapped rapid singles must all navigate. Send explicit screen hotspot on/off requests so a second runtime snapshot cannot invert user intent during AP/STA reload.; isolated charge-only renderer, no radio/menu/ubus access and explicit normal-display handoff Add the user-provided high-speed rail SVG as a compiled 18px alpha mask inside the home RAT pill; whole-device feed flag, unchanged inactive layout and host-simulator preview controls. Live Pro-only NR0 events now feed the same field through the existing ubus owner; reset on owner/transport loss, no persisted rail state. Add the U30 Pro traffic overview/detail and global traffic dialog, reading the existing ucode accounting/policy projection. Recheck cutoff once per display wake through a token-scoped ubus event; no new polling, radio action or persistent acknowledgement. Preserve native function IDs, locks, incoming calls, power controls and charge-only behavior. Make the traffic overview a compact two-column daily-usage/plan-remaining card with 12px labels and 16px values; match the chart width and round-screen edge clearance. The whole card opens existing traffic details without interfering with swipes, lock or modal priority. Add event-fed battery-only Wi-Fi idle sleep settings and key wake integration; preserve existing function IDs, lock/modal priority, confirmed state and native control ownership. Add the screen data toggle with slot-bound quota confirmation and event-fed WAN intent; move redial to the former theme tile. Add 6 native 240x240 circular-screen mini-games (2048, full-screen Snake, crescent-HUD Tetris, dome Breakout, Minesweeper, Flappy Bird) under FN_GAMES (小游戏) via ui/games.h with 60 fps stepping, persistent best scores, KEY_HOME pause toggle, and automatic pause under higher-priority incoming-call/power/traffic/lock overlays without renumbering existing fn RPC IDs. Send Wi-Fi wake on screen-on and soft/PIN unlock state edges, including touch and RPC wake, without waking radios in charge-only mode or repeating requests during unchanged state writes. Add cache-fed, per-SIM PIN/PUK reminder with web-unlock guidance and acknowledged-state handling; preserve lock, call, power, charge-only and traffic priority. Touch UI language: English/Chinese draw-time translation (ui/i18n.h), a Language row in the display settings, shared with LuCI through luci.main.lang."
+   },
+   "tools/u30pro_nvsyncd.c": {
+     "source_sha256": "3ef7fd800ccffe874b3a491da450bb67388f2585aec2cc04ed600d6ac5a6a9c5",
+@@ -96,8 +96,8 @@
+   },
+   "tools/ui/common.h": {
+     "source_sha256": "da701c3e88bec7dd0174ae5405052ccd0dbd647227237787d60edb6ec3f66272",
+-    "sha256": "21a72d495b8b4db65718c38b32df62b6236489aaee657ed84379b1058bd43b49",
+-    "reason": "Add a native LTE component-bandwidth text field to preserve MU300 parsed carrier aggregation widths; retain legacy bw_idx and all upstream plugin fields. Manual direct supply follows the shared charge policy paused field, separately from automatic charge limits; acknowledge real charge actions and failures without optimistic switch state. Center date and optional unread icon as one group; use stable SMS IDs and explicit SIM scope for backend-confirmed mark-read, preserve opened message identity across list reordering, and return from detail to its SMS list before closing the sheet. Add board-derived screen data-SIM selection using the existing MU300 card/radio transaction, asynchronous token-scoped completion and no optimistic success or new AT owner. Add the user-provided high-speed rail SVG as a compiled 18px alpha mask inside the home RAT pill; whole-device feed flag, unchanged inactive layout and host-simulator preview controls. Live Pro-only NR0 events now feed the same field through the existing ubus owner; reset on owner/transport loss, no persisted rail state. 2026-12-07: project the live LAN management address into the native screen; refresh display/QR on address changes, clear unavailable addresses and preserve partial feeds, and shorten client labels by the current LAN dotted prefix. Add the U30 Pro traffic overview/detail and global traffic dialog, reading the existing ucode accounting/policy projection. Recheck cutoff once per display wake through a token-scoped ubus event; no new polling, radio action or persistent acknowledgement. Preserve native function IDs, locks, incoming calls, power controls and charge-only behavior. Add U30 Pro (MU5358) regulatory/3C certification menu entry (FN_CERT) and scrollable round-screen page with CNCA vector CCC emblem, CMIIT ID, network access license, live IMEI from existing u30pro-ui-feed equipment snapshot, and manufacturer footer without renumbering existing fn RPC IDs. Add event-fed battery-only Wi-Fi idle sleep settings and key wake integration; preserve existing function IDs, lock/modal priority, confirmed state and native control ownership. Add the screen data toggle with slot-bound quota confirmation and event-fed WAN intent; move redial to the former theme tile. Add cache-fed, per-SIM PIN/PUK reminder with web-unlock guidance and acknowledged-state handling; preserve lock, call, power, charge-only and traffic priority."
++    "sha256": "61766ce14ecdd15b79fdebe1702c81a4415ef7dcfcad745725efcac119a0735c",
++    "reason": "Add a native LTE component-bandwidth text field to preserve MU300 parsed carrier aggregation widths; retain legacy bw_idx and all upstream plugin fields. Manual direct supply follows the shared charge policy paused field, separately from automatic charge limits; acknowledge real charge actions and failures without optimistic switch state. Center date and optional unread icon as one group; use stable SMS IDs and explicit SIM scope for backend-confirmed mark-read, preserve opened message identity across list reordering, and return from detail to its SMS list before closing the sheet. Add board-derived screen data-SIM selection using the existing MU300 card/radio transaction, asynchronous token-scoped completion and no optimistic success or new AT owner. Add the user-provided high-speed rail SVG as a compiled 18px alpha mask inside the home RAT pill; whole-device feed flag, unchanged inactive layout and host-simulator preview controls. Live Pro-only NR0 events now feed the same field through the existing ubus owner; reset on owner/transport loss, no persisted rail state. 2026-12-07: project the live LAN management address into the native screen; refresh display/QR on address changes, clear unavailable addresses and preserve partial feeds, and shorten client labels by the current LAN dotted prefix. Add the U30 Pro traffic overview/detail and global traffic dialog, reading the existing ucode accounting/policy projection. Recheck cutoff once per display wake through a token-scoped ubus event; no new polling, radio action or persistent acknowledgement. Preserve native function IDs, locks, incoming calls, power controls and charge-only behavior. Add U30 Pro (MU5358) regulatory/3C certification menu entry (FN_CERT) and scrollable round-screen page with CNCA vector CCC emblem, CMIIT ID, network access license, live IMEI from existing u30pro-ui-feed equipment snapshot, and manufacturer footer without renumbering existing fn RPC IDs. Add event-fed battery-only Wi-Fi idle sleep settings and key wake integration; preserve existing function IDs, lock/modal priority, confirmed state and native control ownership. Add the screen data toggle with slot-bound quota confirmation and event-fed WAN intent; move redial to the former theme tile. Add cache-fed, per-SIM PIN/PUK reminder with web-unlock guidance and acknowledged-state handling; preserve lock, call, power, charge-only and traffic priority. Touch UI language: English/Chinese draw-time translation (ui/i18n.h), a Language row in the display settings, shared with LuCI through luci.main.lang."
+   },
+   "tools/ui/data.h": {
+     "source_sha256": "866a396e8bb8e07c4f66d2c2060bbd70c165517868d84c63783f545968fc8ef8",
+@@ -106,18 +106,18 @@
+   },
+   "tools/ui/bus.h": {
+     "source_sha256": "44b1cfa20e3680593217c47f6c17e755188349b2a1e02d31c0d1d70202acfc7e",
+-    "sha256": "704b9442c315c72a3a89974bdcce7a474001fabefd9ffb202f29d12676a6241b",
+-    "reason": "Keep native screen/plugin APIs. Clear absent LTE/NR bandwidth on each feed snapshot and expose additive power-menu status fields for UI verification. Expose additive power-event listener and external-power state for read-only deployment verification. Manual direct supply follows the shared charge policy paused field, separately from automatic charge limits; acknowledge real charge actions and failures without optimistic switch state. Backport scene-selectable live wallpaper from 33333s/U30pro-openwrt c0d52d26d71509868c6bd3c3802475cc54f50cb9; preserve legacy wp_live, native plugin/RPC, local theme/i18n/transient notifications and MU300 paths. Web scene masks, backend persistence and native pause/preset behavior stay in sync. Backport optional high refresh from 33333s/U30pro-openwrt 791ca4e20c45b5c5d4e66f18be1b10d580cd74d2: default-off adaptive 96 MHz/TE window, asynchronous double-buffered writes, 50 fps export and 60 fps decode. Retain local MU300 integration, zh/en/tr themed controls and browser window.Response fix. Wait for DMA ownership before reuse/teardown, finish first frame before backlight; drop fast clock on sleep/exit. Center date and optional unread icon as one group; use stable SMS IDs and explicit SIM scope for backend-confirmed mark-read, preserve opened message identity across list reordering, and return from detail to its SMS list before closing the sheet. Event-driven full-screen incoming call presentation with scoped hangup and ignore-by-lifetime; preserve PIN, existing page, and modem AT ownership. Add board-derived screen data-SIM selection using the existing MU300 card/radio transaction, asynchronous token-scoped completion and no optimistic success or new AT owner. Add configurable function short/long and power short actions through the existing event owner and shared button dispatcher; retain power hold, PIN and popup behavior. Recognize single/double press using one pending 500 ms deadline in the existing input loop; keep held power outside configurable actions. Restore fixed immediate single-key actions without the double-click delay; retain configured doubles and protected power holds. Normalize Wi-Fi band labels. Add an explicit partial feed flag for live high-rail events; retain default full-feed clearing and preserve SMS, clients and signal fields during a partial event. 2026-12-07: project the live LAN management address into the native screen; refresh display/QR on address changes, clear unavailable addresses and preserve partial feeds, and shorten client labels by the current LAN dotted prefix. Add the U30 Pro traffic overview/detail and global traffic dialog, reading the existing ucode accounting/policy projection. Recheck cutoff once per display wake through a token-scoped ubus event; no new polling, radio action or persistent acknowledgement. Preserve native function IDs, locks, incoming calls, power controls and charge-only behavior. Add U30 Pro (MU5358) regulatory/3C certification menu entry (FN_CERT) and scrollable round-screen page with CNCA vector CCC emblem, CMIIT ID, network access license, live IMEI from existing u30pro-ui-feed equipment snapshot, and manufacturer footer without renumbering existing fn RPC IDs. Add event-fed battery-only Wi-Fi idle sleep settings and key wake integration; preserve existing function IDs, lock/modal priority, confirmed state and native control ownership. Add the screen data toggle with slot-bound quota confirmation and event-fed WAN intent; move redial to the former theme tile. Add cache-fed, per-SIM PIN/PUK reminder with web-unlock guidance and acknowledged-state handling; preserve lock, call, power, charge-only and traffic priority."
++    "sha256": "1d3131bdf5c7d0280eca73e2e2ee6c699907253e97ef44c87f3c8684dd699dd1",
++    "reason": "Keep native screen/plugin APIs. Clear absent LTE/NR bandwidth on each feed snapshot and expose additive power-menu status fields for UI verification. Expose additive power-event listener and external-power state for read-only deployment verification. Manual direct supply follows the shared charge policy paused field, separately from automatic charge limits; acknowledge real charge actions and failures without optimistic switch state. Backport scene-selectable live wallpaper from 33333s/U30pro-openwrt c0d52d26d71509868c6bd3c3802475cc54f50cb9; preserve legacy wp_live, native plugin/RPC, local theme/i18n/transient notifications and MU300 paths. Web scene masks, backend persistence and native pause/preset behavior stay in sync. Backport optional high refresh from 33333s/U30pro-openwrt 791ca4e20c45b5c5d4e66f18be1b10d580cd74d2: default-off adaptive 96 MHz/TE window, asynchronous double-buffered writes, 50 fps export and 60 fps decode. Retain local MU300 integration, zh/en/tr themed controls and browser window.Response fix. Wait for DMA ownership before reuse/teardown, finish first frame before backlight; drop fast clock on sleep/exit. Center date and optional unread icon as one group; use stable SMS IDs and explicit SIM scope for backend-confirmed mark-read, preserve opened message identity across list reordering, and return from detail to its SMS list before closing the sheet. Event-driven full-screen incoming call presentation with scoped hangup and ignore-by-lifetime; preserve PIN, existing page, and modem AT ownership. Add board-derived screen data-SIM selection using the existing MU300 card/radio transaction, asynchronous token-scoped completion and no optimistic success or new AT owner. Add configurable function short/long and power short actions through the existing event owner and shared button dispatcher; retain power hold, PIN and popup behavior. Recognize single/double press using one pending 500 ms deadline in the existing input loop; keep held power outside configurable actions. Restore fixed immediate single-key actions without the double-click delay; retain configured doubles and protected power holds. Normalize Wi-Fi band labels. Add an explicit partial feed flag for live high-rail events; retain default full-feed clearing and preserve SMS, clients and signal fields during a partial event. 2026-12-07: project the live LAN management address into the native screen; refresh display/QR on address changes, clear unavailable addresses and preserve partial feeds, and shorten client labels by the current LAN dotted prefix. Add the U30 Pro traffic overview/detail and global traffic dialog, reading the existing ucode accounting/policy projection. Recheck cutoff once per display wake through a token-scoped ubus event; no new polling, radio action or persistent acknowledgement. Preserve native function IDs, locks, incoming calls, power controls and charge-only behavior. Add U30 Pro (MU5358) regulatory/3C certification menu entry (FN_CERT) and scrollable round-screen page with CNCA vector CCC emblem, CMIIT ID, network access license, live IMEI from existing u30pro-ui-feed equipment snapshot, and manufacturer footer without renumbering existing fn RPC IDs. Add event-fed battery-only Wi-Fi idle sleep settings and key wake integration; preserve existing function IDs, lock/modal priority, confirmed state and native control ownership. Add the screen data toggle with slot-bound quota confirmation and event-fed WAN intent; move redial to the former theme tile. Add cache-fed, per-SIM PIN/PUK reminder with web-unlock guidance and acknowledged-state handling; preserve lock, call, power, charge-only and traffic priority. Touch UI language: English/Chinese draw-time translation (ui/i18n.h), a Language row in the display settings, shared with LuCI through luci.main.lang."
+   },
+   "tools/ui/pages.h": {
+     "source_sha256": "7400d3e1955815170014f86748ea75ab2fc9b6d7f202fe910d050dec9081cb4f",
+-    "sha256": "a80fc00005b8fce91d69bcfc802d7c25b475bf444412583bb67f6eb3d2d060f2",
+-    "reason": "Render LTE CA bandwidth text on the existing serving-cell row with the native index ABI retained. Add rounded themed power choices/confirmation within the round panel; align refresh arrowhead with the actual clockwise arc tangent. Distinguish confirmed no-SIM, unknown SIM, locked SIM, disabled data, RF off and unavailable modem in the native screen; use the shared AT owner state via the U30 Pro feeder. Manual direct supply follows the shared charge policy paused field, separately from automatic charge limits; acknowledge real charge actions and failures without optimistic switch state. Backport 33333s/U30pro-openwrt 3c2759ea98ab9292f8849136cc637fe8d067bd6f and 302d1d120e9a34de440000d22b579a6041e3b957: lossless U3LW v2 tile deltas, tracked background regrounding and pipelined presentation. Preserve v1 JPEG clips, web theme protocol, local i18n, power/charge actions and gesture behavior. Validate malformed streams and allocation retry; regression tests compare actual decoded frames and rendered pixels. Center date and optional unread icon as one group; use stable SMS IDs and explicit SIM scope for backend-confirmed mark-read, preserve opened message identity across list reordering, and return from detail to its SMS list before closing the sheet. Backport 33333s/U30pro-openwrt fe9582a21645e2e5e9345e937b13984788876bf1: neutral scrim colour avoids a blue wallpaper cast; retain local SMS navigation, power menu, bandwidth, charge and gesture behavior. Event-driven full-screen incoming call presentation with scoped hangup and ignore-by-lifetime; preserve PIN, existing page, and modem AT ownership. Draw the incoming handset as one closed cubic-Bezier silhouette with cached 4x4 native pixel coverage; remove separate earpieces and ringing strokes. Add board-derived screen data-SIM selection using the existing MU300 card/radio transaction, asynchronous token-scoped completion and no optimistic success or new AT owner. Add configurable function short/long and power short actions through the existing event owner and shared button dispatcher; retain power hold, PIN and popup behavior. Recognize single/double press using one pending 500 ms deadline in the existing input loop; keep held power outside configurable actions. Restore fixed immediate single-key actions without the double-click delay; retain configured doubles and protected power holds. Normalize Wi-Fi band labels.; isolated charge-only renderer, no radio/menu/ubus access and explicit normal-display handoff Add the user-provided high-speed rail SVG as a compiled 18px alpha mask inside the home RAT pill; whole-device feed flag, unchanged inactive layout and host-simulator preview controls. Live Pro-only NR0 events now feed the same field through the existing ubus owner; reset on owner/transport loss, no persisted rail state. 2026-12-07: project the live LAN management address into the native screen; refresh display/QR on address changes, clear unavailable addresses and preserve partial feeds, and shorten client labels by the current LAN dotted prefix. Add the U30 Pro traffic overview/detail and global traffic dialog, reading the existing ucode accounting/policy projection. Recheck cutoff once per display wake through a token-scoped ubus event; no new polling, radio action or persistent acknowledgement. Preserve native function IDs, locks, incoming calls, power controls and charge-only behavior. Make the traffic overview a compact two-column daily-usage/plan-remaining card with 12px labels and 16px values; match the chart width and round-screen edge clearance. The whole card opens existing traffic details without interfering with swipes, lock or modal priority. Add U30 Pro (MU5358) regulatory/3C certification menu entry (FN_CERT) and scrollable round-screen page with CNCA vector CCC emblem, CMIIT ID, network access license, live IMEI from existing u30pro-ui-feed equipment snapshot, and manufacturer footer without renumbering existing fn RPC IDs. Add event-fed battery-only Wi-Fi idle sleep settings and key wake integration; preserve existing function IDs, lock/modal priority, confirmed state and native control ownership. Add the screen data toggle with slot-bound quota confirmation and event-fed WAN intent; move redial to the former theme tile. Add 6 native 240x240 circular-screen mini-games (2048, full-screen Snake, crescent-HUD Tetris, dome Breakout, Minesweeper, Flappy Bird) under FN_GAMES (小游戏) via ui/games.h with 60 fps stepping, persistent best scores, KEY_HOME pause toggle, and automatic pause under higher-priority incoming-call/power/traffic/lock overlays without renumbering existing fn RPC IDs. Add cache-fed, per-SIM PIN/PUK reminder with web-unlock guidance and acknowledged-state handling; preserve lock, call, power, charge-only and traffic priority."
++    "sha256": "c825a345abf030e56bbbb690c20954bcbe0bb528702647f54606c3d39e8cc35a",
++    "reason": "Render LTE CA bandwidth text on the existing serving-cell row with the native index ABI retained. Add rounded themed power choices/confirmation within the round panel; align refresh arrowhead with the actual clockwise arc tangent. Distinguish confirmed no-SIM, unknown SIM, locked SIM, disabled data, RF off and unavailable modem in the native screen; use the shared AT owner state via the U30 Pro feeder. Manual direct supply follows the shared charge policy paused field, separately from automatic charge limits; acknowledge real charge actions and failures without optimistic switch state. Backport 33333s/U30pro-openwrt 3c2759ea98ab9292f8849136cc637fe8d067bd6f and 302d1d120e9a34de440000d22b579a6041e3b957: lossless U3LW v2 tile deltas, tracked background regrounding and pipelined presentation. Preserve v1 JPEG clips, web theme protocol, local i18n, power/charge actions and gesture behavior. Validate malformed streams and allocation retry; regression tests compare actual decoded frames and rendered pixels. Center date and optional unread icon as one group; use stable SMS IDs and explicit SIM scope for backend-confirmed mark-read, preserve opened message identity across list reordering, and return from detail to its SMS list before closing the sheet. Backport 33333s/U30pro-openwrt fe9582a21645e2e5e9345e937b13984788876bf1: neutral scrim colour avoids a blue wallpaper cast; retain local SMS navigation, power menu, bandwidth, charge and gesture behavior. Event-driven full-screen incoming call presentation with scoped hangup and ignore-by-lifetime; preserve PIN, existing page, and modem AT ownership. Draw the incoming handset as one closed cubic-Bezier silhouette with cached 4x4 native pixel coverage; remove separate earpieces and ringing strokes. Add board-derived screen data-SIM selection using the existing MU300 card/radio transaction, asynchronous token-scoped completion and no optimistic success or new AT owner. Add configurable function short/long and power short actions through the existing event owner and shared button dispatcher; retain power hold, PIN and popup behavior. Recognize single/double press using one pending 500 ms deadline in the existing input loop; keep held power outside configurable actions. Restore fixed immediate single-key actions without the double-click delay; retain configured doubles and protected power holds. Normalize Wi-Fi band labels.; isolated charge-only renderer, no radio/menu/ubus access and explicit normal-display handoff Add the user-provided high-speed rail SVG as a compiled 18px alpha mask inside the home RAT pill; whole-device feed flag, unchanged inactive layout and host-simulator preview controls. Live Pro-only NR0 events now feed the same field through the existing ubus owner; reset on owner/transport loss, no persisted rail state. 2026-12-07: project the live LAN management address into the native screen; refresh display/QR on address changes, clear unavailable addresses and preserve partial feeds, and shorten client labels by the current LAN dotted prefix. Add the U30 Pro traffic overview/detail and global traffic dialog, reading the existing ucode accounting/policy projection. Recheck cutoff once per display wake through a token-scoped ubus event; no new polling, radio action or persistent acknowledgement. Preserve native function IDs, locks, incoming calls, power controls and charge-only behavior. Make the traffic overview a compact two-column daily-usage/plan-remaining card with 12px labels and 16px values; match the chart width and round-screen edge clearance. The whole card opens existing traffic details without interfering with swipes, lock or modal priority. Add U30 Pro (MU5358) regulatory/3C certification menu entry (FN_CERT) and scrollable round-screen page with CNCA vector CCC emblem, CMIIT ID, network access license, live IMEI from existing u30pro-ui-feed equipment snapshot, and manufacturer footer without renumbering existing fn RPC IDs. Add event-fed battery-only Wi-Fi idle sleep settings and key wake integration; preserve existing function IDs, lock/modal priority, confirmed state and native control ownership. Add the screen data toggle with slot-bound quota confirmation and event-fed WAN intent; move redial to the former theme tile. Add 6 native 240x240 circular-screen mini-games (2048, full-screen Snake, crescent-HUD Tetris, dome Breakout, Minesweeper, Flappy Bird) under FN_GAMES (小游戏) via ui/games.h with 60 fps stepping, persistent best scores, KEY_HOME pause toggle, and automatic pause under higher-priority incoming-call/power/traffic/lock overlays without renumbering existing fn RPC IDs. Add cache-fed, per-SIM PIN/PUK reminder with web-unlock guidance and acknowledged-state handling; preserve lock, call, power, charge-only and traffic priority. Touch UI language: English/Chinese draw-time translation (ui/i18n.h), a Language row in the display settings, shared with LuCI through luci.main.lang."
+   },
+   "tools/ui/menu.h": {
+     "source_sha256": "682fc834c362e9353ef4a0015e8c790798270e51635e28b77aed3fef3a10141e",
+-    "sha256": "e118a9382542a0fabe9844c4c7822cac7744755927f9b92f53a5f2461cac85c7",
+-    "reason": "Open the same themed power menu from the native control centre power tile; no immediate reboot or redundant hold gesture. Backport scene-selectable live wallpaper from 33333s/U30pro-openwrt c0d52d26d71509868c6bd3c3802475cc54f50cb9; preserve legacy wp_live, native plugin/RPC, local theme/i18n/transient notifications and MU300 paths. Web scene masks, backend persistence and native pause/preset behavior stay in sync. Add board-derived screen data-SIM selection using the existing MU300 card/radio transaction, asynchronous token-scoped completion and no optimistic success or new AT owner. 2026-12-07: project the live LAN management address into the native screen; refresh display/QR on address changes, clear unavailable addresses and preserve partial feeds, and shorten client labels by the current LAN dotted prefix. Add the U30 Pro traffic overview/detail and global traffic dialog, reading the existing ucode accounting/policy projection. Recheck cutoff once per display wake through a token-scoped ubus event; no new polling, radio action or persistent acknowledgement. Preserve native function IDs, locks, incoming calls, power controls and charge-only behavior. Use the approved rounded chip/core icon for System, distinct from the Traffic chart; preserve built-in function IDs, ordering, plugin icons and the existing native theme. Add U30 Pro (MU5358) regulatory/3C certification menu entry (FN_CERT) and scrollable round-screen page with CNCA vector CCC emblem, CMIIT ID, network access license, live IMEI from existing u30pro-ui-feed equipment snapshot, and manufacturer footer without renumbering existing fn RPC IDs. Add the screen data toggle with slot-bound quota confirmation and event-fed WAN intent; move redial to the former theme tile. Draw the data toggle with compact filled arrowheads and rounded stems instead of long outline arrows. Replace the data icon triangles with rounded stroke unions and cached 8x antialias coverage for smooth caps, arrow tips and joins. Add 6 native 240x240 circular-screen mini-games (2048, full-screen Snake, crescent-HUD Tetris, dome Breakout, Minesweeper, Flappy Bird) under FN_GAMES (小游戏) via ui/games.h with 60 fps stepping, persistent best scores, KEY_HOME pause toggle, and automatic pause under higher-priority incoming-call/power/traffic/lock overlays without renumbering existing fn RPC IDs."
++    "sha256": "ad310da43f8241b74f512dc76ef52c720872189556c5911bdd39ca9c36432528",
++    "reason": "Open the same themed power menu from the native control centre power tile; no immediate reboot or redundant hold gesture. Backport scene-selectable live wallpaper from 33333s/U30pro-openwrt c0d52d26d71509868c6bd3c3802475cc54f50cb9; preserve legacy wp_live, native plugin/RPC, local theme/i18n/transient notifications and MU300 paths. Web scene masks, backend persistence and native pause/preset behavior stay in sync. Add board-derived screen data-SIM selection using the existing MU300 card/radio transaction, asynchronous token-scoped completion and no optimistic success or new AT owner. 2026-12-07: project the live LAN management address into the native screen; refresh display/QR on address changes, clear unavailable addresses and preserve partial feeds, and shorten client labels by the current LAN dotted prefix. Add the U30 Pro traffic overview/detail and global traffic dialog, reading the existing ucode accounting/policy projection. Recheck cutoff once per display wake through a token-scoped ubus event; no new polling, radio action or persistent acknowledgement. Preserve native function IDs, locks, incoming calls, power controls and charge-only behavior. Use the approved rounded chip/core icon for System, distinct from the Traffic chart; preserve built-in function IDs, ordering, plugin icons and the existing native theme. Add U30 Pro (MU5358) regulatory/3C certification menu entry (FN_CERT) and scrollable round-screen page with CNCA vector CCC emblem, CMIIT ID, network access license, live IMEI from existing u30pro-ui-feed equipment snapshot, and manufacturer footer without renumbering existing fn RPC IDs. Add the screen data toggle with slot-bound quota confirmation and event-fed WAN intent; move redial to the former theme tile. Draw the data toggle with compact filled arrowheads and rounded stems instead of long outline arrows. Replace the data icon triangles with rounded stroke unions and cached 8x antialias coverage for smooth caps, arrow tips and joins. Add 6 native 240x240 circular-screen mini-games (2048, full-screen Snake, crescent-HUD Tetris, dome Breakout, Minesweeper, Flappy Bird) under FN_GAMES (小游戏) via ui/games.h with 60 fps stepping, persistent best scores, KEY_HOME pause toggle, and automatic pause under higher-priority incoming-call/power/traffic/lock overlays without renumbering existing fn RPC IDs. Touch UI language: English/Chinese draw-time translation (ui/i18n.h), a Language row in the display settings, shared with LuCI through luci.main.lang."
+   },
+   "kernel/ums9632/overlay/drivers/power/supply/u30pro-sgm41513.c": {
+     "source_sha256": "604a09d3c82ecc46610dc401ca871045b23b90b905063e86ca56c367b6726d31",
+@@ -216,8 +216,8 @@
+   },
+   "tools/ui/gfx.h": {
+     "source_sha256": "2b0db437e8e1667092a8e96973c260a5ed6cd5183f746a2b053cea6ec2acc7e1",
+-    "reason": "Backport 33333s/U30pro-openwrt 3c2759ea98ab9292f8849136cc637fe8d067bd6f and 302d1d120e9a34de440000d22b579a6041e3b957: lossless U3LW v2 tile deltas, tracked background regrounding and pipelined presentation. Preserve v1 JPEG clips, web theme protocol, local i18n, power/charge actions and gesture behavior. Validate malformed streams and allocation retry; regression tests compare actual decoded frames and rendered pixels.",
+-    "sha256": "cd571973aff9ccb2e2904e77745984d4927722292cc8d4ee9482a50443186886"
++    "reason": "Backport 33333s/U30pro-openwrt 3c2759ea98ab9292f8849136cc637fe8d067bd6f and 302d1d120e9a34de440000d22b579a6041e3b957: lossless U3LW v2 tile deltas, tracked background regrounding and pipelined presentation. Preserve v1 JPEG clips, web theme protocol, local i18n, power/charge actions and gesture behavior. Validate malformed streams and allocation retry; regression tests compare actual decoded frames and rendered pixels. Touch UI language: English/Chinese draw-time translation (ui/i18n.h), a Language row in the display settings, shared with LuCI through luci.main.lang.",
++    "sha256": "c9f0551bb9aff47db5e3d5e718ed667944b1277e064894ee72b21dbedb1f9201"
+   },
+   "kernel/ums9632/overlay/drivers/mmc/host/sdhci-sprd.c": {
+     "source_sha256": "ca9e22b338868767b91785064e9e0003c41b0d15537564a865f2c807a983ead6",
+@@ -313,5 +313,10 @@
+     "source_sha256": "83c80370117d33dd3340bfbdaa7f5aaf5aa1ce8442b09aebf772f69651b6e6f2",
+     "sha256": "3a0ce08a742f892da244c8c15d68483ee4df0c4920e669c99c22847cc6002f69",
+     "reason": "2026-11-25: adapt 33333s/U30pro-openwrt 2d4c266deebd5e34e3c7ee772ec8c40bc2ab1b29 USB bypass isolation. Only the enabled legacy SIPA USB path may change IPA mode for exact usb0; native configfs NCM must not acquire that power reference."
++  },
++  "ui/native-control/overlay/etc/init.d/u30pro-panel": {
++    "source_sha256": "857b64448c73aa4a5e28ba6432fa790b61a47ccd52e32f72d95b6b18a5ce34a3",
++    "sha256": "ad2a5c954f5268cad2c97c12647da1592e1d24282237ed074c353f042b9eea0d",
++    "reason": "Reload the panel when the luci config changes, so a language chosen in LuCI reaches the touch UI."
+   }
+ }
+diff --git a/devices/u30pro/native/tools/u30pro_ui.c b/devices/u30pro/native/tools/u30pro_ui.c
+index ba58577..1af5d92 100644
+--- a/devices/u30pro/native/tools/u30pro_ui.c
++++ b/devices/u30pro/native/tools/u30pro_ui.c
+@@ -140,6 +140,7 @@ static void settings_save(void)
+ 	fprintf(f, "home_short=%s\nhome_long=%s\nhome_ms=%d\nhome_double=%s\npower_short=%s\npower_double=%s\n", KEY_ACTIONS[key_short], KEY_ACTIONS[key_long], key_long_ms, KEY_ACTIONS[key_double], KEY_ACTIONS[key_power_short], KEY_ACTIONS[key_power_double]);
+ 	fprintf(f, "wp_dim=%d\nglass=%d\nglass_blur=%d\nglass_tint=%d\nwp_live=%d\nwp_live_pages=%d\n", wp_dim, glass_clear, glass_blur, glass_tint, wp_live,
+ 		wp_live_pages);
++	fprintf(f, "lang=%s\n", LANG_CODES[ui_lang % NLANG]);
+ 	fclose(f);
+ 	rename(SETTINGS_PATH ".new", SETTINGS_PATH);
+ 	settings_stamp();
+@@ -156,6 +157,7 @@ static void settings_load(void)
+ 	lock_on = 0;
+ 	pin_hash[0] = 0;
+ 	pin_digits = 0;
++	ui_lang = LANG_EN;
+ 	while (fgets(line, sizeof line, f)) {
+ 		int v;
+ 
+@@ -177,9 +179,13 @@ static void settings_load(void)
+ 		else if (sscanf(line, "glass_tint=%d", &v) == 1 && v >= 0 && v < NTINT) glass_tint = v;
+ 		else if (sscanf(line, "wp_live=%d", &v) == 1 && v >= 0 && v <= 2) wp_live = v;
+ 		else if (sscanf(line, "wp_live_pages=%d", &v) == 1 && v >= -1 && v <= LIVE_ALL) wp_live_pages = v;
++		else if (sscanf(line, "lang=%15s", s) == 1) ui_lang = lang_from_code(s);
+ 	}
+ 	fclose(f);
+ }
++
++/* the language is one more line of settings.kv here; on the device it is LuCI's (bus.h) */
++static void lang_save(void) { settings_save(); }
+ #else
+ #include "ui/bus.h"
+ #endif
+@@ -1044,6 +1050,7 @@ static void do_action(int id)
+ 		break;
+ 	case H_PIN_SET: pin_after_lock = 0; pin_open(PIN_NEW); break;
+ 	case H_THEME: theme_idx = (theme_idx + 1) % NTHEMES; bg_build(); settings_save(); wp_check(); toast_show(TH()->name, TH()->a, 1500); break;
++	case H_LANG: ui_lang = (ui_lang + 1) % NLANG; printf("TOUCH lang %s\n", LANG_CODES[ui_lang]); fflush(stdout); lang_save(); toast_show(LANG_NAMES[ui_lang], TH()->a, 1500); break;
+ 	case H_GLASS: glass_clear = glass_clear >= 80 ? 20 : glass_clear + 15; settings_save(); wp_check(); break;
+ 	case H_GLASS_BLUR: glass_blur = glass_blur >= 100 ? 0 : glass_blur + 25; settings_save(); wp_check(); break;
+ 	case H_GLASS_TINT: glass_tint = (glass_tint + 1) % NTINT; settings_save(); wp_check(); break;
+@@ -1710,14 +1717,14 @@ static void detect_events(void)
+ 	if (D.relay_state != p.relay) {
+ 		char m[64];
+ 
+-		if (D.relay_state == 2) { snprintf(m, sizeof m, "中继已连接 %.20s", D.relay_ssid); toast_show(m, C_OK, 3000); }
++		if (D.relay_state == 2) { snprintf(m, sizeof m, TR("中继已连接 %.20s"), D.relay_ssid); toast_show(m, C_OK, 3000); }
+ 		else if (p.relay == 2) toast_show("Wi-Fi 中继已断开", C_WARN, 3000);
+ 		p.relay = D.relay_state;
+ 	}
+ 	if (D.bat_pct >= 0 && D.bat_pct <= 15 && !D.charging && !p.low) {
+ 		char m[48];
+ 
+-		snprintf(m, sizeof m, "电量低 %d%%", D.bat_pct);
++		snprintf(m, sizeof m, TR("电量低 %d%%"), D.bat_pct);
+ 		toast_show(m, C_BAD, 5000);
+ 		p.low = 1;
+ 	}
+@@ -2243,6 +2250,7 @@ static void ui_cmd_line(const char *cmd)
+ 			if (notice[0] && asleep) wake();
+ 		}
+ 		else if (sscanf(line, "theme %d", &a) == 1 && a >= 0 && a < NTHEMES) { theme_idx = a; bg_build(); }
++		else if (!strncmp(line, "lang ", 5)) ui_lang = lang_from_code(line + 5);	/* this session only; the setting is luci.main.lang */
+ 		else if (sscanf(line, "fps %d", &a) == 1) {
+ 			fps_badge = a != 0;
+ 			badge_mhz = (int)(rd_long("/sys/module/u30pro_nv3002c/parameters/spi_hz", 0) / 1000000);
+diff --git a/devices/u30pro/native/tools/ui/bus.h b/devices/u30pro/native/tools/ui/bus.h
+index cef8cf8..9504000 100644
+--- a/devices/u30pro/native/tools/ui/bus.h
++++ b/devices/u30pro/native/tools/ui/bus.h
+@@ -10,6 +10,7 @@
+  * Settings, section "display": theme (index), sleep (seconds: 30 60 120 300 0), wake (single|double|key), lock (0|1), pin
+  * ("<salt>:<sha256(salt + PIN)>"), pinlen, touch_flip_x, touch_flip_y, and the wallpaper and glass of wall.h: wp_dim, glass, glass_blur,
+  * glass_tint, wp_live, wp_live_pages, and fast_panel (0|1: the panel's high refresh, panel_speed in platform.h).
++ * The language is the web interface's: luci.main.lang (i18n.h), read with the settings and written only when it is chosen on the screen.
+  * The connection is served from the UI's own poll loop (no uloop); it is opened again when ubusd goes away. */
+ #include <libubox/blobmsg.h>
+ #include <libubus.h>
+@@ -65,6 +66,30 @@ static void settings_save(void)
+ 	uci_free_context(c);
+ }
+ 
++/* the language chosen on the screen becomes the web interface's too (luci.main.lang); nothing else of LuCI's settings is touched */
++static void lang_save(void)
++{
++	struct uci_context *c = uci_alloc_context();
++	struct uci_ptr p;
++	char path[64];
++
++	if (!c) return;
++	snprintf(path, sizeof path, "luci.main.lang=%s", LANG_CODES[ui_lang % NLANG]);
++	if (!uci_lookup_ptr(c, &p, path, true) && p.s && !uci_set(c, &p)) uci_commit(c, &p.p, false);
++	uci_free_context(c);
++}
++
++/* luci.main.lang -> ui_lang: Chinese for zh*, English for everything else and when it is not set */
++static void lang_load(struct uci_context *c)
++{
++	struct uci_package *pkg = NULL;
++	struct uci_section *s;
++
++	ui_lang = LANG_EN;
++	if (!uci_load(c, "luci", &pkg) && (s = uci_lookup_section(c, pkg, "main")))
++		ui_lang = lang_from_code(uci_lookup_option_string(c, s, "lang"));
++}
++
+ static int pin_hash_ok(const char *s);
+ 
+ static void settings_load(void)
+@@ -79,7 +104,9 @@ static void settings_load(void)
+ 	pin_hash[0] = 0;
+ 	pin_digits = 0;
+ 	wp_dim = 30; glass_clear = 50; glass_blur = 50; glass_tint = 0; wp_live = 2; wp_live_pages = -1; fast_panel = 0;
++	ui_lang = LANG_EN;
+ 	if (!c) return;
++	lang_load(c);
+ 	if (!uci_load(c, "u30pro_native_control", &pkg) && (s = uci_lookup_section(c, pkg, "display"))) {
+ 		if ((v = uci_lookup_option_string(c, s, "theme")) && atoi(v) >= 0 && atoi(v) < NTHEMES) theme_idx = atoi(v);
+ 		if ((v = uci_lookup_option_string(c, s, "sleep")) && *v >= '0' && *v <= '9')
+diff --git a/devices/u30pro/native/tools/ui/common.h b/devices/u30pro/native/tools/ui/common.h
+index 7adc7ae..963346c 100644
+--- a/devices/u30pro/native/tools/ui/common.h
++++ b/devices/u30pro/native/tools/ui/common.h
+@@ -6,6 +6,7 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <time.h>
++#include "i18n.h"
+ 
+ #define SCREEN 240
+ #define MAXHITS 48
+@@ -140,15 +141,15 @@ static void fmt_traffic_pair(uint64_t used, uint64_t limit, char *out, size_t ca
+         while (*end == '0') *end-- = 0;
+         if (*end == '.') *end = 0;
+     }
+-    snprintf(out, cap, "已用 %s / %s %s", values[0], values[1], unit);
++    snprintf(out, cap, TR("已用 %s / %s %s"), values[0], values[1], unit);
+ }
+ 
+ static void fmt_duration(long s, char *out, size_t cap)
+ {
+ 	if (s < 0) s = 0;
+-	if (s >= 86400) snprintf(out, cap, "%ld天%ld时", s / 86400, (s % 86400) / 3600);
+-	else if (s >= 3600) snprintf(out, cap, "%ld时%ld分", s / 3600, (s % 3600) / 60);
+-	else snprintf(out, cap, "%ld分%ld秒", s / 60, s % 60);
++	if (s >= 86400) snprintf(out, cap, TR("%ld天%ld时"), s / 86400, (s % 86400) / 3600);
++	else if (s >= 3600) snprintf(out, cap, TR("%ld时%ld分"), s / 3600, (s % 3600) / 60);
++	else snprintf(out, cap, TR("%ld分%ld秒"), s / 60, s % 60);
+ }
+ 
+ static const char *wday_name(int w)
+diff --git a/devices/u30pro/native/tools/ui/games.h b/devices/u30pro/native/tools/ui/games.h
+index 7dee15d..7fb3ac6 100644
+--- a/devices/u30pro/native/tools/ui/games.h
++++ b/devices/u30pro/native/tools/ui/games.h
+@@ -341,9 +341,9 @@ static void g2048_render(Cv *c)
+ {
+ 	char b[48];
+ 	gm_grad_bg(c, 0x0D1524, 0x070B14);
+-	snprintf(b, sizeof b, "得分 %d", g2048.score);
++	snprintf(b, sizeof b, TR("得分 %d"), g2048.score);
+ 	TXTR(c, FN12, 114, 39, b, TH()->a);
+-	snprintf(b, sizeof b, "最高 %d", game_best[GAME_2048]);
++	snprintf(b, sizeof b, TR("最高 %d"), game_best[GAME_2048]);
+ 	TXT(c, FN12, 122, 39, b, C_DIM);
+ 
+ 	const float bx = 52.f, by = 52.f, gap = 4.f, cell = 29.f;
+@@ -382,13 +382,13 @@ static void g2048_render(Cv *c)
+ 	gm_btn(c, 124.f, 196.f, 52.f, 20.f, C_CARD, 24, C_CARD, 36, FN12, "退出", C_DIM);
+ 
+ 	if (g2048.state == 1) {
+-		snprintf(b, sizeof b, "当前得分 %d", g2048.score);
++		snprintf(b, sizeof b, TR("当前得分 %d"), g2048.score);
+ 		gm_modal_draw(c, "暂停", b, "继续", TH()->a, "重开", C_CARD, "退出", C_CARD);
+ 	} else if (g2048.state == 2) {
+-		snprintf(b, sizeof b, "达成 2048 · 得分 %d", g2048.score);
++		snprintf(b, sizeof b, TR("达成 2048 · 得分 %d"), g2048.score);
+ 		gm_modal_draw(c, "恭喜通关", b, "继续挑战", C_OK, "重开", C_CARD, "退出", C_CARD);
+ 	} else if (g2048.state == 3) {
+-		snprintf(b, sizeof b, "得分 %d · 最高 %d", g2048.score, game_best[GAME_2048]);
++		snprintf(b, sizeof b, TR("得分 %d · 最高 %d"), g2048.score, game_best[GAME_2048]);
+ 		gm_modal_draw(c, "游戏结束", b, "再来一局", TH()->a, "退出", C_CARD, NULL, 0);
+ 	}
+ }
+@@ -699,15 +699,15 @@ static void gsnk_render(Cv *c)
+ 	/* Compact top HUD pill tucked cleanly inside top bezel chord */
+ 	gx_rrect(c, 76.f, 20.f, 88.f, 16.f, 8.f, 0x0A1525, 224);
+ 	gx_rrect_line(c, 76.f, 20.f, 88.f, 16.f, 8.f, 1.f, C_CARD, 44);
+-	snprintf(b, sizeof b, "分 %d", gsnk.score);
++	snprintf(b, sizeof b, TR("分 %d"), gsnk.score);
+ 	TXT(c, FN12, 83, 32, b, C_OK);
+ 	TXTR(c, FN12, 157, 32, gsnk.wrap ? "穿墙" : "撞墙", gsnk.wrap ? TH()->a : C_WARN);
+ 
+ 	if (gsnk.state == 1) {
+-		snprintf(b, sizeof b, "得分 %d · 最高 %d", gsnk.score, game_best[GAME_SNAKE]);
++		snprintf(b, sizeof b, TR("得分 %d · 最高 %d"), gsnk.score, game_best[GAME_SNAKE]);
+ 		gm_modal_draw(c, "暂停", b, "继续", TH()->a, "重开", C_CARD, "退出", C_CARD);
+ 	} else if (gsnk.state == 2) {
+-		snprintf(b, sizeof b, "得分 %d · 最高 %d", gsnk.score, game_best[GAME_SNAKE]);
++		snprintf(b, sizeof b, TR("得分 %d · 最高 %d"), gsnk.score, game_best[GAME_SNAKE]);
+ 		gm_modal_draw(c, "游戏结束", b, "再来一局", TH()->a, "退出", C_CARD, NULL, 0);
+ 	}
+ }
+@@ -994,10 +994,10 @@ static void gtet_render(Cv *c)
+ 	gm_btn(c, 86.f, 196.f, 68.f, 20.f, TH()->a, 54, TH()->a, 120, FN12, "速降", C_TXT);
+ 
+ 	if (gtet.state == 1) {
+-		snprintf(b, sizeof b, "得分 %d · 消行 %d", gtet.score, gtet.lines);
++		snprintf(b, sizeof b, TR("得分 %d · 消行 %d"), gtet.score, gtet.lines);
+ 		gm_modal_draw(c, "暂停", b, "继续", TH()->a, "重开", C_CARD, "退出", C_CARD);
+ 	} else if (gtet.state == 2) {
+-		snprintf(b, sizeof b, "得分 %d · 最高 %d", gtet.score, game_best[GAME_TETRIS]);
++		snprintf(b, sizeof b, TR("得分 %d · 最高 %d"), gtet.score, game_best[GAME_TETRIS]);
+ 		gm_modal_draw(c, "游戏结束", b, "再来一局", TH()->a, "退出", C_CARD, NULL, 0);
+ 	}
+ }
+@@ -1473,7 +1473,7 @@ static void gbrk_render(Cv *c)
+ 		TXTC(c, FN16, 124, 34, "打砖块", C_TXT);
+ 		gx_line(c, 86.f, 24.f, 80.f, 29.f, 2.f, C_DIM, 255);
+ 		gx_line(c, 80.f, 29.f, 86.f, 34.f, 2.f, C_DIM, 255);
+-		snprintf(b, sizeof b, "最高 %d", game_best[GAME_BREAKOUT]);
++		snprintf(b, sizeof b, TR("最高 %d"), game_best[GAME_BREAKOUT]);
+ 		TXTC(c, FN12, 120, 52, b, 0xFACC15);
+ 		for (int i = 0; i < 8; i++) {
+ 			int r = i / 4, col = i % 4;
+@@ -1499,8 +1499,8 @@ static void gbrk_render(Cv *c)
+ 	gx_arc(c, 120.f, 120.f, BRK_PAD_R, 2.f, BRK_ARC_MIN, BRK_ARC_MAX, C_CARD, 30, 1);
+ 
+ 	/* Top HUD */
+-	if (gbrk.random_mode) snprintf(b, sizeof b, "自由%d", gbrk.level);
+-	else snprintf(b, sizeof b, "第%d关", gbrk.level);
++	if (gbrk.random_mode) snprintf(b, sizeof b, TR("自由%d"), gbrk.level);
++	else snprintf(b, sizeof b, TR("第%d关"), gbrk.level);
+ 	TXTR(c, FN12, 108, 34, b, C_DIM);
+ 	snprintf(b, sizeof b, "%d", gbrk.score);
+ 	TXT(c, FN12, 114, 34, b, 0xFACC15);
+@@ -1555,10 +1555,10 @@ static void gbrk_render(Cv *c)
+ 		TXTC(c, FN12, 120, 154, "沿弧拖动发球", C_DIM);
+ 
+ 	if (gbrk.state == 3) {
+-		snprintf(b, sizeof b, "%s%d · 得分 %d", gbrk.random_mode ? "自由" : "第", gbrk.level, gbrk.score);
++		snprintf(b, sizeof b, TR("%s%d · 得分 %d"), TR(gbrk.random_mode ? "自由" : "第"), gbrk.level, gbrk.score);
+ 		gm_modal_draw(c, "暂停", b, "继续", TH()->a, "返回选关", C_CARD, "退出", C_CARD);
+ 	} else if (gbrk.state == 4) {
+-		snprintf(b, sizeof b, "得分 %d · 最高 %d", gbrk.score, game_best[GAME_BREAKOUT]);
++		snprintf(b, sizeof b, TR("得分 %d · 最高 %d"), gbrk.score, game_best[GAME_BREAKOUT]);
+ 		gm_modal_draw(c, "游戏结束", b, "再来一局", TH()->a, "返回选关", C_CARD, NULL, 0);
+ 	}
+ }
+@@ -1750,7 +1750,7 @@ static void gmn_render(Cv *c)
+ 	gm_grad_bg(c, 0x0C1422, 0x070C15);
+ 
+ 	int left = gmn.total_mines - gmn.flags;
+-	snprintf(b, sizeof b, "雷 %02d", left < 0 ? 0 : left);
++	snprintf(b, sizeof b, TR("雷 %02d"), left < 0 ? 0 : left);
+ 	TXTR(c, FN12, 114, 33, b, C_BAD);
+ 	int sec = (int)gmn.elapsed;
+ 	snprintf(b, sizeof b, "%02d:%02d", sec / 60, sec % 60);
+@@ -1799,10 +1799,10 @@ static void gmn_render(Cv *c)
+ 		static const char *const dnxt[3] = { "切换 7x7", "切换 8x8", "切回 6x6" };
+ 		gm_modal_draw(c, "暂停", dcur[gmn.diff], "继续", TH()->a, dnxt[gmn.diff], C_CARD, "退出", C_CARD);
+ 	} else if (gmn.state == 2) {
+-		snprintf(b, sizeof b, "用时 %d秒 · 最快 %d秒", (int)gmn.elapsed, game_best[GAME_MINES]);
++		snprintf(b, sizeof b, TR("用时 %d秒 · 最快 %d秒"), (int)gmn.elapsed, game_best[GAME_MINES]);
+ 		gm_modal_draw(c, "排雷成功", b, "再来一局", C_OK, "退出", C_CARD, NULL, 0);
+ 	} else if (gmn.state == 3) {
+-		snprintf(b, sizeof b, "已揭开 %d 格", gmn.revealed);
++		snprintf(b, sizeof b, TR("已揭开 %d 格"), gmn.revealed);
+ 		gm_modal_draw(c, "踩雷了", b, "再来一局", C_BAD, "退出", C_CARD, NULL, 0);
+ 	}
+ }
+@@ -2081,10 +2081,10 @@ static void gflp_render(Cv *c)
+ 	if (gflp.state == 0) TXTC(c, FN12, 120, 166, "轻点屏幕起飞", C_TXT);
+ 
+ 	if (gflp.state == 2) {
+-		snprintf(b, sizeof b, "得分 %d · 最高 %d", gflp.score, game_best[GAME_FLAPPY]);
++		snprintf(b, sizeof b, TR("得分 %d · 最高 %d"), gflp.score, game_best[GAME_FLAPPY]);
+ 		gm_modal_draw(c, "暂停", b, "继续", TH()->a, "重开", C_CARD, "退出", C_CARD);
+ 	} else if (gflp.state == 3) {
+-		snprintf(b, sizeof b, "得分 %d · 最高 %d", gflp.score, game_best[GAME_FLAPPY]);
++		snprintf(b, sizeof b, TR("得分 %d · 最高 %d"), gflp.score, game_best[GAME_FLAPPY]);
+ 		gm_modal_draw(c, "游戏结束", b, "再来一局", C_OK, "退出", C_CARD, NULL, 0);
+ 	}
+ }
+diff --git a/devices/u30pro/native/tools/ui/gfx.h b/devices/u30pro/native/tools/ui/gfx.h
+index 2a5cd2a..0b0a59f 100644
+--- a/devices/u30pro/native/tools/ui/gfx.h
++++ b/devices/u30pro/native/tools/ui/gfx.h
+@@ -6,6 +6,7 @@
+ #include <stdint.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include "i18n.h"
+ 
+ /* What of the wallpaper a pixel shows, for the canvases that track it (cv_track): kw/255 of the plain ground (wk 1 the wallpaper, 2 the frosted
+  * one) at the pixel itself and kg/255 of a glass backdrop (gk 1 glass, 2 thin glass) sampled at sx, sy.  Every drawing over the pixel covers
+@@ -337,21 +338,24 @@ static const UiGlyph *gx_glyph(const UiFont *f, uint32_t cp)
+ 	return g;
+ }
+ 
+-/* every character of s has its own glyph in f (no placeholder box) */
++/* every character of s (as shown: i18n.h) has its own glyph in f (no placeholder box) */
+ static int gx_has_all(const UiFont *f, const char *s)
+ {
+ 	uint32_t cp;
+ 
++	s = tr(s);
+ 	for (int n; (n = gx_utf8(s, &cp)) > 0; s += n)
+ 		if (!gx_find(f, cp) && !(gx_t2s(cp) && gx_find(f, gx_t2s(cp)))) return 0;
+ 	return 1;
+ }
+ 
++/* the text functions draw and measure s in the selected language (i18n.h) */
+ static int gx_text_w(const UiFont *f, const char *s)
+ {
+ 	int w = 0;
+ 	uint32_t cp;
+ 
++	s = tr(s);
+ 	for (int n; (n = gx_utf8(s, &cp)) > 0; s += n) {
+ 		const UiGlyph *g = gx_glyph(f, cp);
+ 
+@@ -369,6 +373,7 @@ static int gx_text(Cv *c, const UiFont *f, int x, int base, const char *s, uint3
+ 	int x0 = x, sh = gx_shadow && ((col >> 16 & 255) * 299 + (col >> 8 & 255) * 587 + (col & 255) * 114) / 1000 > 128 ? gx_shadow : 0;
+ 	uint32_t cp;
+ 
++	s = tr(s);
+ 	for (int n; (n = gx_utf8(s, &cp)) > 0; s += n) {
+ 		const UiGlyph *g = gx_glyph(f, cp);
+ 
+@@ -413,7 +418,7 @@ static int gx_text_r(Cv *c, const UiFont *f, int rx, int base, const char *s, ui
+ /* copy of s shortened with an ellipsis so that it fits max_w pixels */
+ static void gx_fit(const UiFont *f, const char *s, int max_w, char *out, size_t cap)
+ {
+-	size_t len = strlen(s);
++	size_t len = strlen(s = tr(s));
+ 
+ 	if (len >= cap) len = cap - 1;
+ 	memcpy(out, s, len);
+diff --git a/devices/u30pro/native/tools/ui/i18n.h b/devices/u30pro/native/tools/ui/i18n.h
+new file mode 100644
+index 0000000..45fa8ab
+--- /dev/null
++++ b/devices/u30pro/native/tools/ui/i18n.h
+@@ -0,0 +1,195 @@
++/* Language of the screen UI: English (the default) or Chinese.
++ *
++ * The UI keeps its Chinese source strings as message identities: toasts, state and the feeder's labels stay Chinese inside the program,
++ * and the text layer (gfx.h gx_text, gx_text_w, gx_fit, gx_has_all) shows the English line of a string that matches a key of the table
++ * below exactly.  Text that is composed from a format (numbers, names) goes through TR() where it is formatted, with the same conversions
++ * in the same order in both languages.  Anything without a line here (SMS, SSIDs, operator names the network sends, plugin output) is
++ * drawn as it is.
++ *
++ * The language is shared with the web interface: it is LuCI's luci.main.lang (bus.h).  zh, zh_cn, zh_Hans, ... select Chinese; any other
++ * value (en, auto, tr, unset) shows English.  Choosing a language on the screen writes "en" or "zh_cn" there, so the web interface follows,
++ * and a change made in the web interface reaches the screen through the procd reload trigger of /etc/init.d/u30pro-panel. */
++#ifndef U30PRO_UI_I18N_H
++#define U30PRO_UI_I18N_H
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++enum { LANG_EN, LANG_ZH, NLANG };
++static int ui_lang = LANG_EN;
++/* each name in its own language, so that it can be found whatever the screen shows */
++static const char *const LANG_NAMES[NLANG] = { "English", "中文" };
++/* the value written to luci.main.lang */
++static const char *const LANG_CODES[NLANG] = { "en", "zh_cn" };
++
++static int lang_from_code(const char *v)
++{
++	return v && (v[0] == 'z' || v[0] == 'Z') && (v[1] == 'h' || v[1] == 'H') ? LANG_ZH : LANG_EN;
++}
++
++typedef struct { const char *zh, *en; } TrPair;
++
++/* Keep the English short: the window is a 216 px circle (pages.h).  Formats keep their conversions and order. */
++static const TrPair tr_table[] = {
++	/* pages, function menu, second-level pages */
++	{ "主页", "Home" }, { "信号", "Signal" }, { "流量", "Data usage" }, { "功能", "Menu" },
++	{ "电源", "Power" }, { "电池记录", "Battery log" }, { "系统", "System" }, { "显示", "Display" }, { "关于", "About" },
++	{ "锁屏", "Screen lock" }, { "切换上网卡", "Data SIM" }, { "认证信息", "Certificates" }, { "小游戏", "Games" },
++	{ "语言", "Language" }, { "短信", "Messages" }, { "数据", "Data" }, { "重新拨号", "Redial" },
++	/* SIM cards (also the feeder's traffic label and the incoming call label) */
++	{ "内置卡1", "Built-in 1" }, { "内置卡2", "Built-in 2" }, { "内置卡3", "Built-in 3" }, { "外置卡", "External" },
++	{ "外置卡1", "External 1" }, { "外置卡2", "External 2" },
++	{ "中国移动", "China Mobile" }, { "中国联通", "China Unicom" }, { "中国电信", "China Telecom" }, { "中国广电", "China Broadnet" },
++	/* settings values */
++	{ "30秒", "30 s" }, { "1分钟", "1 min" }, { "2分钟", "2 min" }, { "5分钟", "5 min" }, { "常亮", "Always" },
++	{ "单击", "Tap" }, { "双击", "Double" }, { "关闭", "Off" },
++	{ "切换 Wi-Fi", "Toggle Wi-Fi" }, { "刷新状态", "Refresh status" }, { "切换 Wi-Fi 频段", "Switch Wi-Fi band" },
++	{ "切换 NFC", "Toggle NFC" }, { "自定义指令", "Custom command" },
++	{ "5 分钟", "5 min" }, { "10 分钟", "10 min" }, { "30 分钟", "30 min" }, { "1 小时", "1 hour" }, { "2 小时", "2 hours" },
++	{ "不休眠", "Never" },
++	{ "海洋", "Ocean" }, { "极光", "Aurora" }, { "日落", "Sunset" }, { "紫罗兰", "Violet" },
++	{ "夜蓝", "Navy" }, { "石墨", "Graphite" }, { "白雾", "Mist" }, { "主题色", "Accent" },
++	{ "锁屏和主页", "Lock+home" }, { "全部界面", "All" }, { "自定义", "Custom" },
++	{ "周日", "Sun" }, { "周一", "Mon" }, { "周二", "Tue" }, { "周三", "Wed" }, { "周四", "Thu" }, { "周五", "Fri" }, { "周六", "Sat" },
++	/* charge-only screen */
++	{ "正在读取电池", "Reading battery" }, { "正在读取状态", "Reading status" }, { "已充满", "Fully charged" },
++	{ "正在充电", "Charging" }, { "充电已暂停", "Charging paused" }, { "长按电源键开机", "Hold power to start" },
++	/* home */
++	{ "已连接", "Connected" }, { "无SIM卡", "No SIM" }, { "正在识别SIM卡", "Detecting SIM" }, { "SIM卡已锁定", "SIM locked" },
++	{ "无线电已关", "Radio off" }, { "数据已关闭", "Data off" }, { "基带无应答", "Modem silent" }, { "无数据", "No data" },
++	{ "启动中", "Starting" }, { "拨号中…", "Dialing…" }, { "已运行 · 等待授时", "Uptime · no clock" },
++	/* signal */
++	{ "NR 空闲", "NR idle" }, { "频段", "Band" }, { "频点", "ARFCN" }, { "频宽", "BW" },
++	/* data usage */
++	{ "流量统计暂不可用", "Usage unavailable" }, { "请稍后重试", "Try again later" }, { "今日用量", "Today" },
++	{ "套餐剩余", "Remaining" }, { "不限量", "Unlimited" }, { "已用 %s", "Used %s" }, { "已用 %s / %s %s", "Used %s / %s %s" },
++	{ "套餐 %s", "Plan %s" }, { "未设置套餐额度", "No plan quota set" }, { "本周期剩余", "Left this cycle" },
++	{ "本周期已用", "Used this cycle" }, { "上滑查看明细", "Swipe up" }, { "本月用量", "This month" },
++	{ "下次重置", "Next reset" }, { "网卡累计下行", "Total down" }, { "网卡累计上行", "Total up" },
++	{ "流量提醒", "Usage alert" }, { "今日", "today" }, { "本周期", "this cycle" },
++	{ "已达断网线，上网已暂停", "Cutoff hit, data paused" }, { "已达断网线，正在暂停上网", "Cutoff hit, pausing data" },
++	{ "已达提醒值，请留意用量", "Alert level reached" }, { "好的", "OK" },
++	{ "SIM %d 已锁定", "SIM %d locked" }, { "请前往网页后台", "Open the web admin," }, { "SIM 卡管理", "SIM management," },
++	{ "解锁 PIN / PUK 后使用", "unlock with PIN / PUK" },
++	/* Wi-Fi */
++	{ "Wi-Fi 休眠", "Wi-Fi sleep" }, { "已选", "Selected" }, { "热点已休眠", "Hotspot asleep" }, { "点按显示二维码", "Tap for QR code" },
++	{ "热点未开启", "Hotspot is off" }, { "尚无热点配置", "No hotspot set up" }, { "热点", "Hotspot" }, { "自动休眠", "Auto sleep" },
++	{ "%s%sCH%d · %d 台设备", "%s%sCH%d · %d clients" }, { "%d 台设备", "%d clients" }, { "未知设备", "Unknown" },
++	{ "中继", "Relay" }, { "Wi-Fi 中继", "Wi-Fi relay" }, { "尚未设置上级网络", "No upstream network" },
++	{ "请在网页中设置中继网络", "Set it up in the web UI" }, { "正在连接", "Connecting" }, { "上级网络", "Upstream" },
++	/* power */
++	{ " · 约%d时%02d分充满", " · full in %d:%02d" }, { " · 可用约%d时%02d分", " · %d:%02d left" },
++	{ "温度过高 · 已暂停充电", "Too hot · paused" }, { "无电池数据", "No battery data" },
++	{ "直供电 · 电池不充电", "Bypass · not charging" }, { "等待恢复充电", "Waiting to resume" },
++	{ "已按上限暂停充电", "Paused at charge limit" }, { "充电中", "Charging" }, { "已接电源", "Plugged in" },
++	{ "电池供电", "On battery" }, { "充电器", "Charger" }, { "电池", "Battery" }, { "直供电", "Bypass" },
++	/* battery log */
++	{ "充满", "Full" }, { "充电", "Chrg" }, { "暂无记录", "No records yet" }, { "每分钟记录一次电量", "Logged every minute" },
++	{ "电量", "Level" }, { "耗电", "Drain" }, { "最近 24 小时", "Last 24 hours" }, { "最近 7 天", "Last 7 days" },
++	{ "未充满过 · 全部记录", "Never full · all" }, { "未充过电 · 全部记录", "Never charged · all" },
++	{ "充满后", "since full" }, { "开始充电", "charge start" }, { "电池 %s · 掉%d%%", "Batt %s · -%d%%" },
++	{ "一直接着电源", "Always on power" }, { "%ld天%ld时", "%ldd %ldh" }, { "%ld时%02ld分", "%ldh %02ldm" },
++	{ "%ld时%ld分", "%ldh %ldm" }, { "%ld分%ld秒", "%ldm %lds" },
++	/* messages, system, about, certification */
++	{ "暂无短信", "No messages" }, { "读取中…", "Loading…" }, { "未知号码", "Unknown" },
++	{ "处理器", "CPU" }, { "内存", "Memory" }, { "运行 %s", "Up %s" }, { " · 槽位 ", " · slot " },
++	{ "负载 %.2f · %.0f°C", "Load %.2f · %.0f°C" }, { "负载 %.2f · 内存 %d MB", "Load %.2f · mem %d MB" },
++	{ "网页管理", "Web admin" }, { "网络未就绪", "Network not ready" }, { "仅限 USB 连接访问", "USB access only" },
++	{ "设置登录密码后", "Set a login password" }, { "可在网页中对热点开放", "to allow hotspot access" },
++	{ "设备型号", "Model" }, { "上滑查看更多", "Swipe up for more" }, { "进网许可", "Network license" }, { "设备号", "Device ID" },
++	{ "中国制造", "Made in China" }, { "中兴通讯股份有限公司", "ZTE Corporation" },
++	/* display, screen lock */
++	{ "息屏", "Sleep" }, { "触摸亮屏", "Tap wake" }, { "主题", "Theme" }, { "玻璃透明度", "Glass" }, { "玻璃模糊", "Blur" },
++	{ "玻璃颜色", "Tint" }, { "壁纸压暗", "Dimming" }, { "动态壁纸", "Live" },
++	{ "锁屏密码", "Lock PIN" }, { "修改密码", "Change PIN" }, { "设置密码", "Set PIN" },
++	{ "熄屏后需输入密码解锁", "PIN needed after sleep" }, { "开启后熄屏即锁定", "Locks on screen off" },
++	{ "长按解锁", "Hold to unlock" }, { "滑动解锁", "Swipe to unlock" }, { "设置新密码", "New PIN" }, { "再次输入新密码", "Repeat PIN" },
++	{ "‹ 取消", "‹ Cancel" }, { "至少 4 位数字", "Min. 4 digits" }, { "两次输入不一致", "PINs differ" },
++	/* data SIM */
++	{ "切换中…", "Switching…" }, { "使用中", "In use" }, { "卡槽信息暂不可用", "No SIM slot info" },
++	{ "切换时网络将短暂中断", "Brief outage on switch" }, { "基带尚未就绪", "Modem not ready" },
++	/* overlays */
++	{ "名称或密码过长", "Name/password too long" }, { "管理页面 %s", "Admin %s" }, { "点按关闭", "Tap to close" },
++	{ "确认关闭设备？", "Power off the device?" }, { "确认重启设备？", "Restart the device?" }, { "确认关机", "Power off" },
++	{ "确认重启", "Restart" }, { "返回", "Back" }, { "关机", "Power off" }, { "重启", "Restart" }, { "取消", "Cancel" },
++	{ "开启数据", "Turn on data" }, { "已触发达量断网", "Quota cutoff is active" }, { "关闭当前卡的达量断网", "Turn off this SIM's" },
++	{ "功能并开启数据？", "cutoff and enable data?" }, { "关闭保护并开启", "Enable anyway" },
++	{ "来电", "Incoming call" }, { "忽略", "Ignore" }, { "处理中", "Working" }, { "挂断", "Hang up" },
++	/* toasts and notices (also those of u30pro-panel-control, u30pro-nfc-control and u30pro-ui-feed) */
++	{ "直供电已开启", "Bypass on" }, { "直供电已关闭", "Bypass off" }, { "充电设置失败，请重试", "Charge setting failed" },
++	{ "充电设置忙，请稍后重试", "Charger busy" }, { "充电控制暂不可用", "No charge control" },
++	{ "设置已保存，服务应用失败", "Saved, not applied" }, { "密码已设置", "PIN set" },
++	{ "已连接外部电源", "Plugged in" }, { "已断开外部电源", "Unplugged" }, { "执行中…", "Running…" },
++	{ "请刷新短信列表后重试", "Refresh the SMS list" }, { "上网卡已切换", "Data SIM switched" },
++	{ "切换失败，请稍后重试", "Switch failed" }, { "基带正忙，请稍后重试", "Modem busy" },
++	{ "目标卡未就绪", "SIM not ready" }, { "数据设置已更新", "Data updated" },
++	{ "数据开关操作失败，请重试", "Data switch failed" }, { "上网卡已变化，请重试", "Data SIM changed" },
++	{ "网络操作正忙，请稍后重试", "Network busy" }, { "当前卡射频已关闭", "SIM radio is off" },
++	{ "网络状态暂不可用", "Network not ready" }, { "正在关闭 Wi-Fi…", "Turning Wi-Fi off…" },
++	{ "正在开启 Wi-Fi…", "Turning Wi-Fi on…" }, { "请先在网页设置中继", "Set up relay on web" },
++	{ "正在开启中继…", "Turning relay on…" }, { "正在关闭中继…", "Turning relay off…" },
++	{ "温度过高，已暂停充电", "Too hot, paused" }, { "正在应用充电设置", "Applying setting" },
++	{ "已是当前上网卡", "Already in use" }, { "正在切换上网卡…", "Switching SIM…" }, { "正在重新拨号…", "Redialing…" },
++	{ "锁屏已关闭", "Screen lock off" }, { "锁屏已开启", "Screen lock on" }, { "正在关机…", "Shutting down…" },
++	{ "正在重启…", "Restarting…" }, { "NR 有流量时才连接", "NR joins with traffic" }, { "正在读取短信…", "Reading SMS…" },
++	{ "设置暂不可用", "Setting unavailable" }, { "正在保存…", "Saving…" }, { "网络已连接", "Network connected" },
++	{ "网络已断开", "Network lost" }, { "中继已连接 %.20s", "Relay on %.20s" }, { "Wi-Fi 中继已断开", "Wi-Fi relay lost" },
++	{ "电量低 %d%%", "Battery low %d%%" }, { "新设备接入热点", "New hotspot client" }, { "收到新短信", "New message" },
++	{ "挂断失败，请重试", "Hang-up failed" }, { "已执行", "Done" },
++	{ "设置已保存", "Settings saved" }, { "保存失败，请重试", "Save failed" },
++	{ "NFC 同步失败，请重试", "NFC sync failed" }, { "NFC 已关闭", "NFC off" }, { "NFC 已开启", "NFC on" },
++	{ "当前热点暂不支持 NFC", "NFC not supported" }, { "短信读取失败，请稍后重试", "SMS read failed" },
++	/* games */
++	{ "贪吃蛇", "Snake" }, { "俄罗斯方块", "Blocks" }, { "打砖块", "Bricks" }, { "扫雷", "Mines" }, { "像素鸟", "Pixel Bird" },
++	{ "得分 %d", "Score %d" }, { "最高 %d", "Best %d" }, { "重开", "Restart" }, { "退出", "Exit" }, { "当前得分 %d", "Score %d" },
++	{ "暂停", "Paused" }, { "继续", "Resume" }, { "达成 2048 · 得分 %d", "2048! · Score %d" }, { "恭喜通关", "You win!" },
++	{ "继续挑战", "Keep going" }, { "得分 %d · 最高 %d", "Score %d · Best %d" }, { "游戏结束", "Game over" },
++	{ "再来一局", "Play again" }, { "分 %d", "%d pts" }, { "穿墙", "Wrap" }, { "撞墙", "Walls" }, { "下", "Next" },
++	{ "速降", "Drop" }, { "得分 %d · 消行 %d", "Score %d · Lines %d" }, { "随机自由模式", "Random free play" },
++	{ "选关或随机开局", "Pick a level or random" }, { "自由%d", "Free %d" }, { "第%d关", "Level %d" },
++	{ "沿弧拖动发球", "Drag the arc to serve" }, { "%s%d · 得分 %d", "%s%d · Score %d" }, { "自由", "Free " },
++	{ "第", "Level " }, { "返回选关", "Levels" }, { "雷 %02d", "Mines %02d" }, { "挖雷", "Dig" }, { "插旗", "Flag" },
++	{ "当前: 简单 6x6", "Now: easy 6x6" }, { "当前: 标准 7x7", "Now: normal 7x7" }, { "当前: 困难 8x8", "Now: hard 8x8" },
++	{ "切换 7x7", "Switch to 7x7" }, { "切换 8x8", "Switch to 8x8" }, { "切回 6x6", "Back to 6x6" },
++	{ "用时 %d秒 · 最快 %d秒", "Time %ds · Best %ds" }, { "排雷成功", "Cleared!" }, { "已揭开 %d 格", "%d cells opened" },
++	{ "踩雷了", "Boom!" }, { "轻点屏幕起飞", "Tap to fly" },
++};
++#define NTR ((int)(sizeof tr_table / sizeof *tr_table))
++
++static int tr_cmp(const void *a, const void *b) { return strcmp((*(const TrPair *const *)a)->zh, (*(const TrPair *const *)b)->zh); }
++
++/* the English line of s, or s itself (Chinese selected, pure ASCII, or no line for it) */
++static const char *tr(const char *s)
++{
++	static const TrPair *sorted[NTR];
++	static int ready;
++	const unsigned char *u = (const unsigned char *)s;
++	int lo = 0, hi = NTR;
++
++	if (ui_lang == LANG_ZH || !s) return s;
++	while (*u && *u < 0x80) u++;
++	if (!*u) return s;	/* every key has a non-ASCII character */
++	if (!ready) {
++		for (int i = 0; i < NTR; i++) sorted[i] = &tr_table[i];
++		qsort(sorted, NTR, sizeof *sorted, tr_cmp);
++		ready = 1;
++	}
++	while (lo < hi) {
++		int mid = (lo + hi) / 2, d = strcmp(sorted[mid]->zh, s);
++
++		if (!d) return sorted[mid]->en;
++		if (d < 0) lo = mid + 1; else hi = mid;
++	}
++	return s;
++}
++#define TR(s) tr(s)
++
++/* the date line of the home screen: "12月15日 周二" / "Tue, Dec 15" */
++static void tr_date(char *b, size_t cap, int mon, int mday, const char *wday)
++{
++	static const char *const months[12] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
++
++	if (ui_lang == LANG_ZH) snprintf(b, cap, "%d月%d日 %s", mon + 1, mday, wday);
++	else snprintf(b, cap, "%s, %s %d", tr(wday), months[mon % 12], mday);
++}
++#endif
+diff --git a/devices/u30pro/native/tools/ui/menu.h b/devices/u30pro/native/tools/ui/menu.h
+index 51c61c0..446447a 100644
+--- a/devices/u30pro/native/tools/ui/menu.h
++++ b/devices/u30pro/native/tools/ui/menu.h
+@@ -261,24 +261,27 @@ static void page_display(Cv *c)
+ 	char v[5][16];
+ 	int off;
+ 
+-	/* sleep timeout, what a touch does to the dark screen, theme; with a wallpaper (set in the web interface) also the glass and the
+-	 * wallpaper itself, and the page scrolls.  The backlight can only be switched on or off, so there is no brightness. */
++	/* sleep timeout, what a touch does to the dark screen, theme, language (shared with the web interface: i18n.h); with a wallpaper (set
++	 * in the web interface) also the glass and the wallpaper itself.  The page scrolls.  The backlight can only be switched on or off, so
++	 * there is no brightness. */
+ 	title_sub(c, "显示");
+-	off = wp_on ? scroll_begin(1) : 0;
++	off = scroll_begin(1);
+ 	setting_row(c, 54 - off, H_SLEEP, "息屏", OFF_NAMES[off_idx % NOFF]);
+ 	setting_row(c, 106 - off, H_WAKE, "触摸亮屏", WAKE_NAMES[wake_idx % NWAKE]);
+ 	setting_row(c, 158 - off, H_THEME, "主题", th->name);
++	/* the value names each language in itself ("English", "中文"), so that it can be found whichever one the screen shows */
++	setting_row(c, 210 - off, H_LANG, "语言", LANG_NAMES[ui_lang % NLANG]);
+ 	if (wp_on) {
+ 		snprintf(v[0], sizeof v[0], "%d%%", glass_clear);
+ 		snprintf(v[1], sizeof v[1], "%d", glass_blur);
+ 		snprintf(v[2], sizeof v[2], "%d%%", wp_dim);
+-		setting_row(c, 210 - off, H_GLASS, "玻璃透明度", v[0]);
+-		setting_row(c, 262 - off, H_GLASS_BLUR, "玻璃模糊", v[1]);
+-		setting_row(c, 314 - off, H_GLASS_TINT, "玻璃颜色", TINT_NAMES[glass_tint % NTINT]);
+-		setting_row(c, 366 - off, H_WP_DIM, "壁纸压暗", v[2]);
+-		if (lw.n > 1) setting_row(c, 418 - off, H_WP_LIVE, "动态壁纸", LIVE_NAMES[live_preset()]);
+-		scroll_end(c, 1, lw.n > 1 ? 470 : 418);
+-	}
++		setting_row(c, 262 - off, H_GLASS, "玻璃透明度", v[0]);
++		setting_row(c, 314 - off, H_GLASS_BLUR, "玻璃模糊", v[1]);
++		setting_row(c, 366 - off, H_GLASS_TINT, "玻璃颜色", TINT_NAMES[glass_tint % NTINT]);
++		setting_row(c, 418 - off, H_WP_DIM, "壁纸压暗", v[2]);
++		if (lw.n > 1) setting_row(c, 470 - off, H_WP_LIVE, "动态壁纸", LIVE_NAMES[live_preset()]);
++		scroll_end(c, 1, lw.n > 1 ? 522 : 470);
++	} else scroll_end(c, 1, 262);
+ }
+ 
+ static void page_lock(Cv *c)
+@@ -433,7 +436,7 @@ static void page_about(Cv *c)
+ 	TXTC(c, FB22, 120, y, "U30 Pro", C_TXT);
+ 	TXTC(c, FN14, 120, y + 20, "OpenWrt", C_DIM);
+ 	snprintf(ver, sizeof ver, "%.*s", (int)n, D.kernel);
+-	snprintf(b, sizeof b, "Linux %s%s%s", ver, D.slot[0] ? " · 槽位 " : "", D.slot[0] ? D.slot : "");
++	snprintf(b, sizeof b, "Linux %s%s%s", ver, D.slot[0] ? TR(" · 槽位 ") : "", D.slot[0] ? D.slot : "");
+ 	gx_fit(FN14, b, 156, fit, sizeof fit);
+ 	TXTC(c, FN14, 120, y + 40, fit, C_DIM);
+ 	/* the web interface: its address on a card that shows the QR code when hotspot clients may open it */
+diff --git a/devices/u30pro/native/tools/ui/pages.h b/devices/u30pro/native/tools/ui/pages.h
+index 8170fd7..9c13cf6 100644
+--- a/devices/u30pro/native/tools/ui/pages.h
++++ b/devices/u30pro/native/tools/ui/pages.h
+@@ -28,7 +28,7 @@ enum { H_NONE, H_WIFI_TOGGLE, H_QR, H_RECONNECT, H_SLEEP, H_THEME, H_REBOOT, H_C
+        H_SMS_REFRESH, H_QR_ADMIN, H_BACK, H_SHEET_CLOSE, H_OPEN_SMS, H_OPEN_POWER, H_WAKE, H_LOCK_TOGGLE, H_PIN_SET, H_RELAY_TOGGLE, H_BYPASS,
+        H_SIG_RAT, H_OPEN_BATLOG, H_GLASS, H_GLASS_BLUR, H_GLASS_TINT, H_WP_DIM, H_WP_LIVE,
+        H_POWER_OFF, H_POWER_RESTART, H_POWER_CANCEL, H_POWER_CONFIRM, H_CALL_IGNORE, H_CALL_HANGUP, H_DATA_SIM0, H_DATA_SIM1, H_DATA_SIM2, H_DATA_SIM3,
+-       H_TRAFFIC_OK, H_OPEN_TRAFFIC, H_WIFI_SLEEP_OPEN, H_DATA_TOGGLE, H_DATA_CONFIRM, H_DATA_CANCEL, H_SIM_PIN_OK,
++       H_TRAFFIC_OK, H_OPEN_TRAFFIC, H_WIFI_SLEEP_OPEN, H_DATA_TOGGLE, H_DATA_CONFIRM, H_DATA_CANCEL, H_SIM_PIN_OK, H_LANG,
+        H_SMS_ROW = 100, H_GOTO = 200, H_FN = 300, H_PIN = 500, H_BH_RANGE = 600, H_WIFI_SLEEP_TIME = 700, H_GAME = 800 };
+ /* keys of the PIN pad: H_PIN + 0..9 digits, then delete, confirm and cancel (setting a new PIN), back (unlock pad -> lock screen) */
+ enum { PIN_DEL = 10, PIN_OK, PIN_CANCEL, PIN_BACK };
+@@ -299,18 +299,29 @@ static void title_sub(Cv *c, const char *name)
+ #define ROW_W 168
+ 
+ /* a settings row (watch style): a full-width platter 44 px high, the name on the left, the value on the right in the accent colour (or the
+- * name alone, centred, for an action) */
++ * name alone, centred, for an action).  A name that does not fit beside its value (a longer translation) steps down to 14 px, then is
++ * shortened with an ellipsis; the value always stays whole. */
+ static void setting_row(Cv *c, int y, int id, const char *name, const char *value)
+ {
+ 	const int x = ROW_X, w = ROW_W, h = 44;
++	char fit[64];
+ 
+ 	card_p(c, (float)x, (float)y, (float)w, (float)h, 22.f, id);
+ 	hit_add(x, y, w, h, id, 0, 0);
+ 	hit_fb(FB_BG, 0, 0, 0, 0, 0);
+ 	if (value && value[0]) {
+-		TXT(c, FN16, x + 18, y + 28, name, C_TXT);
++		int room = w - 36 - gx_text_w(FN16, value) - 8;
++
++		if (gx_text_w(FN16, name) <= room) TXT(c, FN16, x + 18, y + 28, name, C_TXT);
++		else {
++			gx_fit(FN14, name, room, fit, sizeof fit);
++			TXT(c, FN14, x + 18, y + 27, fit, C_TXT);
++		}
+ 		TXTR(c, FN16, x + w - 18, y + 28, value, TH()->a);
+-	} else TXTM(c, FN16, x + w / 2, y + 22, name, C_TXT);
++	} else {
++		gx_fit(FN16, name, w - 24, fit, sizeof fit);
++		TXTM(c, FN16, x + w / 2, y + 22, fit, C_TXT);
++	}
+ }
+ 
+ /* eased on/off state of a tile or switch (time constant 70 ms), so a toggle slides between its two looks instead of jumping; a control seen
+@@ -367,7 +378,13 @@ static void setting_toggle(Cv *c, int y, int id, const char *name, int on, int b
+ 	card_p(c, (float)x, (float)y, (float)w, (float)h, 22.f, id);
+ 	hit_add(x, y, w, h, id, 0, 0);
+ 	hit_fb(FB_BG, 0, 0, 0, 0, 0);
+-	TXT(c, FN16, x + 18, y + 28, name, C_TXT);
++	char fit[64];
++
++	if (gx_text_w(FN16, name) <= w - 18 - 62) TXT(c, FN16, x + 18, y + 28, name, C_TXT);
++	else {
++		gx_fit(FN14, name, w - 18 - 62, fit, sizeof fit);
++		TXT(c, FN14, x + 18, y + 27, fit, C_TXT);
++	}
+ 	toggle_sw(c, (float)(x + w - 54), (float)y + 9.f, on, id, busy);
+ }
+ 
+@@ -614,7 +631,7 @@ static void page_home(Cv *c)
+ 		localtime_r(&t, &tm);
+ 		snprintf(b, sizeof b, "%02d:%02d", tm.tm_hour, tm.tm_min);
+ 		TXTC(c, FB56, 120, 97, b, C_TXT);
+-		snprintf(b, sizeof b, "%d月%d日 %s", tm.tm_mon + 1, tm.tm_mday, wday_name(tm.tm_wday));
++		tr_date(b, sizeof b, tm.tm_mon, tm.tm_mday, wday_name(tm.tm_wday));
+ 		home_date(c, b);
+ 	} else {
+ 		snprintf(b, sizeof b, "%ld:%02ld", D.uptime / 3600, (D.uptime % 3600) / 60);
+@@ -847,7 +864,7 @@ static void page_traffic(Cv *c)
+     if (D.traffic.limit) fmt_traffic_pair(D.traffic.used, D.traffic.limit, text, sizeof text);
+     else {
+         char used[32];fmt_traffic(D.traffic.used, used, sizeof used);
+-        snprintf(text, sizeof text, "已用 %s", used);
++        snprintf(text, sizeof text, TR("已用 %s"), used);
+     }
+     gx_fit(FN12, text, 144, fit, sizeof fit);
+     TXTC(c, FN12, 120, 192, fit, C_DIM);
+@@ -865,7 +882,7 @@ static void page_traffic_detail(Cv *c)
+     if (D.traffic.plan[0]) snprintf(text, sizeof text, "%s", D.traffic.plan);
+     else if (D.traffic.limit) {
+         fmt_traffic(D.traffic.limit, used, sizeof used);
+-        snprintf(text, sizeof text, "套餐 %s", used);
++        snprintf(text, sizeof text, TR("套餐 %s"), used);
+     } else snprintf(text, sizeof text, "未设置套餐额度");
+     gx_fit(FN14, text, 144, fit, sizeof fit);
+     TXTC(c, FN14, 120, 94 - off, fit, C_DIM);
+@@ -874,7 +891,7 @@ static void page_traffic_detail(Cv *c)
+     TXTC(c, FN14, 120, 142 - off, D.traffic.limit ? "本周期剩余" : "本周期已用", C_DIM);
+     if (D.traffic.limit) traffic_bar(c, 153 - off);
+     fmt_traffic(D.traffic.used, used, sizeof used);
+-    snprintf(text, sizeof text, D.traffic.limit ? "已用 %s" : "不限量", used);
++    snprintf(text, sizeof text, TR(D.traffic.limit ? "已用 %s" : "不限量"), used);
+     TXTC(c, FN14, 120, 175 - off, text, C_TXT);
+     TXTC(c, FN14, 120, 207 - off, "上滑查看明细", C_DIM);
+     const char *labels[] = {"今日用量", "本月用量", "下次重置", "网卡累计下行", "网卡累计上行"};
+@@ -895,7 +912,7 @@ static void page_traffic_detail(Cv *c)
+ static void draw_sim_pin_alert(Cv *c, int slot)
+ {
+     char label[48];
+-    snprintf(label, sizeof label, "SIM %d 已锁定", slot);
++    snprintf(label, sizeof label, TR("SIM %d 已锁定"), slot);
+     TXTC(c, FN16, 120, 65, label, C_WARN);
+     TXTC(c, FN14, 120, 103, "请前往网页后台", C_TXT);
+     TXTC(c, FN14, 120, 127, "SIM 卡管理", C_TXT);
+@@ -916,7 +933,7 @@ static void draw_traffic_alert(Cv *c)
+     gx_rrect(c, 118.5f, 33, 3, 13, 1.5f, accent, 255);
+     gx_circle(c, 120, 51, 1.8f, accent, 255);
+     TXTC(c, FN16, 120, 86, "流量提醒", C_TXT);
+-    snprintf(text, sizeof text, "%s · %s", D.traffic.label, D.traffic.daily ? "今日" : "本周期");
++    snprintf(text, sizeof text, "%s · %s", TR(D.traffic.label), TR(D.traffic.daily ? "今日" : "本周期"));
+     gx_fit(FN14, text, 174, fit, sizeof fit);
+     TXTC(c, FN14, 120, 108, fit, C_DIM);
+     fmt_traffic(D.traffic.alert_used, text, sizeof text);
+@@ -986,8 +1003,8 @@ static void page_wifi(Cv *c)
+     setting_row(c,y,H_WIFI_SLEEP_OPEN,"自动休眠",wifi_sleep_label());
+     y += 44 + 26;
+ 	/* "5 GHz" -> "5G" keeps the line short */
+-	if (D.channel) snprintf(b, sizeof b, "%s%sCH%d · %d 台设备", wifi_band_label(D.wifi_band), wifi_band_label(D.wifi_band)[0] ? " · " : "", D.channel, D.nclients);
+-	else snprintf(b, sizeof b, "%d 台设备", D.nclients);
++	if (D.channel) snprintf(b, sizeof b, TR("%s%sCH%d · %d 台设备"), wifi_band_label(D.wifi_band), wifi_band_label(D.wifi_band)[0] ? " · " : "", D.channel, D.nclients);
++	else snprintf(b, sizeof b, TR("%d 台设备"), D.nclients);
+ 	gx_fit(FN14, b, 150, fit, sizeof fit);
+ 	TXTC(c, FN14, 120, y, fit, C_DIM);
+ 	for (int i = 0; i < D.nclients && i < 6; i++) {
+@@ -1015,7 +1032,7 @@ static void page_wifi(Cv *c)
+ 		int on = g_ms < relay_busy_until ? relay_want : D.relay_on;
+ 		const char *state = D.relay_state == 2 && on ? "已连接" : (on ? "正在连接" : "上级网络");
+ 
+-		snprintf(b, sizeof b, "%s %s", state, D.relay_state == 2 && on && D.relay_ssid[0] ? D.relay_ssid : D.relay_cfg);
++		snprintf(b, sizeof b, "%s %s", TR(state), D.relay_state == 2 && on && D.relay_ssid[0] ? D.relay_ssid : D.relay_cfg);
+ 		gx_fit(FN14, b, 150, fit, sizeof fit);
+ 		TXTC(c, FN14, 120, y, fit, D.relay_state == 2 && on ? C_OK : C_DIM);
+ 	}
+@@ -1076,7 +1093,7 @@ static void page_power(Cv *c)
+ 		if (hours > 0.f && hours < 99.f) {
+ 			int mins = (int)(hours * 60.f);
+ 
+-			snprintf(est, sizeof est, D.charging ? " · 约%d时%02d分充满" : " · 可用约%d时%02d分", mins / 60, mins % 60);
++			snprintf(est, sizeof est, TR(D.charging ? " · 约%d时%02d分充满" : " · 可用约%d时%02d分"), mins / 60, mins % 60);
+ 		}
+ 	}
+ 	if (D.chg_paused) state = "温度过高 · 已暂停充电";
+@@ -1086,7 +1103,7 @@ static void page_power(Cv *c)
+ 	else if (D.chg_online && D.chg_limited) state = "已按上限暂停充电";
+ 	else if (D.full) state = "已充满";
+ 	else state = D.charging ? "充电中" : (D.chg_online ? "已接电源" : "电池供电");
+-	snprintf(b, sizeof b, "%s%s", state, D.chg_paused || bypass || D.chg_limited || D.chg_pending ? "" : est);
++	snprintf(b, sizeof b, "%s%s", TR(state), D.chg_paused || bypass || D.chg_limited || D.chg_pending ? "" : est);
+ 	TXTC(c, FN14, 120, 94, b, D.chg_paused ? C_WARN : C_DIM);
+ 	/* the table: row names on the left, the charger's and the battery's column right-aligned */
+ 	if (D.chg_online) {
+@@ -1121,8 +1138,8 @@ static int bh_range = BH_FULL;
+ 
+ static void fmt_hm(char *b, size_t cap, long s)
+ {
+-	if (s >= 86400) snprintf(b, cap, "%ld天%ld时", s / 86400, s % 86400 / 3600);
+-	else snprintf(b, cap, "%ld时%02ld分", s / 3600, s % 3600 / 60);
++	if (s >= 86400) snprintf(b, cap, TR("%ld天%ld时"), s / 86400, s % 86400 / 3600);
++	else snprintf(b, cap, TR("%ld时%02ld分"), s / 3600, s % 3600 / 60);
+ }
+ 
+ static void page_batlog(Cv *c)
+@@ -1214,14 +1231,14 @@ static void page_batlog(Cv *c)
+ 		time_t t = r->t0;
+ 
+ 		localtime_r(&t, &tm);
+-		snprintf(b, sizeof b, "%d/%d %02d:%02d %s", tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, bh_range == BH_FULL ? "充满后" : "开始充电");
++		snprintf(b, sizeof b, "%d/%d %02d:%02d %s", tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, TR(bh_range == BH_FULL ? "充满后" : "开始充电"));
+ 	}
+ 	gx_fit(FN14, b, 180, fit, sizeof fit);
+ 	TXTC(c, FN14, 120, 185, fit, C_DIM);
+ 	/* the use on battery */
+ 	if (r->onbat_s >= 60) {
+ 		fmt_hm(b2, sizeof b2, r->onbat_s);
+-		snprintf(b, sizeof b, "电池 %s · 掉%d%%", b2, r->used);
++		snprintf(b, sizeof b, TR("电池 %s · 掉%d%%"), b2, r->used);
+ 	} else snprintf(b, sizeof b, "一直接着电源");
+ 	gx_fit(FN14, b, 160, fit, sizeof fit);
+ 	TXTC(c, FN14, 120, 204, fit, C_TXT);
+@@ -1283,14 +1300,14 @@ static void page_system(Cv *c)
+ 	ring_gauge(c, 82, 88, 28, D.cpu_pct, sm_cpu, "处理器", th->a);
+ 	ring_gauge(c, 158, 88, 28, D.mem_pct, sm_mem, "内存", th->b);
+ 	fmt_duration(D.uptime, d, sizeof d);
+-	snprintf(b, sizeof b, "运行 %s", d);
++	snprintf(b, sizeof b, TR("运行 %s"), d);
+ 	TXTC(c, FN16, 120, 168, b, C_TXT);
+ 	{
+ 		char ver[40];
+ 		size_t n = strcspn(D.kernel, "-");	/* 6.12.94-u30pro-p1 -> 6.12.94 */
+ 
+ 		snprintf(ver, sizeof ver, "%.*s", (int)n, D.kernel);
+-		snprintf(b, sizeof b, "Linux %s%s%s", ver, D.slot[0] ? " · 槽位 " : "", D.slot[0] ? D.slot : "");
++		snprintf(b, sizeof b, "Linux %s%s%s", ver, D.slot[0] ? TR(" · 槽位 ") : "", D.slot[0] ? D.slot : "");
+ 	}
+ 	{
+ 		char fit[96];
+@@ -1298,8 +1315,8 @@ static void page_system(Cv *c)
+ 		gx_fit(FN14, b, 156, fit, sizeof fit);
+ 		TXTC(c, FN14, 120, 185, fit, C_DIM);
+ 	}
+-	if (D.temp_c > -50.f) snprintf(b, sizeof b, "负载 %.2f · %.0f°C", D.load1, D.temp_c);
+-	else snprintf(b, sizeof b, "负载 %.2f · 内存 %d MB", D.load1, D.mem_total_mb);
++	if (D.temp_c > -50.f) snprintf(b, sizeof b, TR("负载 %.2f · %.0f°C"), D.load1, D.temp_c);
++	else snprintf(b, sizeof b, TR("负载 %.2f · 内存 %d MB"), D.load1, D.mem_total_mb);
+ 	TXTC(c, FN14, 120, 207, b, C_DIM);
+ }
+ 
+@@ -1369,7 +1386,7 @@ static void ov_qr(Cv *c)
+ 	{
+ 		char fit[96], label[64];
+ 
+-		snprintf(label, sizeof label, "管理页面 %s", D.lan_ip);
++		snprintf(label, sizeof label, TR("管理页面 %s"), D.lan_ip);
+ 		gx_fit(FN14, ov_arg >= 2 ? plugs[(ov_arg - 2) % (nplug > 0 ? nplug : 1)].title : (ov_arg == 1 ? label : D.ssid), 150, fit, sizeof fit);
+ 		TXTC(c, FN14, 120, 198, fit, C_TXT);
+ 		TXTC(c, FN14, 120, 215, "点按关闭", C_DIM);
+diff --git a/devices/u30pro/native/ui/native-control/overlay/etc/init.d/u30pro-panel b/devices/u30pro/native/ui/native-control/overlay/etc/init.d/u30pro-panel
+index d50033c..db17844 100644
+--- a/devices/u30pro/native/ui/native-control/overlay/etc/init.d/u30pro-panel
++++ b/devices/u30pro/native/ui/native-control/overlay/etc/init.d/u30pro-panel
+@@ -28,9 +28,10 @@ start_service() {
+ 	procd_close_instance
+ }
+ 
+-# the screen settings (u30pro_native_control.display) changed through uci / reload_config: the screen reads them again
++# the screen settings (u30pro_native_control.display) or the language it shares with the web interface (luci.main.lang)
++# changed through uci / reload_config: the screen reads them again
+ service_triggers() {
+-	procd_add_reload_trigger u30pro_native_control
++	procd_add_reload_trigger u30pro_native_control luci
+ }
+ 
+ reload_service() {
+diff --git a/devices/u30pro/overlay/etc/init.d/u30pro-panel b/devices/u30pro/overlay/etc/init.d/u30pro-panel
+index f06a211..144b83d 100644
+--- a/devices/u30pro/overlay/etc/init.d/u30pro-panel
++++ b/devices/u30pro/overlay/etc/init.d/u30pro-panel
+@@ -20,5 +20,6 @@ start_service() {
+     procd_set_param stderr 1
+     procd_close_instance
+ }
+-service_triggers() { procd_add_reload_trigger u30pro_native_control; }
++# luci: the language (luci.main.lang) is shared with the web interface (tools/ui/i18n.h)
++service_triggers() { procd_add_reload_trigger u30pro_native_control luci; }
+ reload_service() { ubus call u30pro.panel reload; }
+diff --git a/tests/test_u30pro_screen_traffic.py b/tests/test_u30pro_screen_traffic.py
+index 52a2dcc..07a6181 100644
+--- a/tests/test_u30pro_screen_traffic.py
++++ b/tests/test_u30pro_screen_traffic.py
+@@ -124,9 +124,12 @@ int main(int argc,char **argv) {
+   frame(0,"",0);feed_set("traffic_used","28440000000");
+   char b[32];fmt_traffic(190000000000ull,b,sizeof b);assert(!strcmp(b,"190.00 GB"));
+   fmt_traffic(1260000000ull,b,sizeof b);assert(!strcmp(b,"1.26 GB"));
+-  char pair[80];fmt_traffic_pair(28440000000ull,190000000000ull,pair,sizeof pair);
++  char pair[80];ui_lang=LANG_ZH;fmt_traffic_pair(28440000000ull,190000000000ull,pair,sizeof pair);
+   assert(!strcmp(pair,"已用 28.44 / 190 GB") && gx_text_w(FN14,pair)<=152);
+   fmt_traffic_pair(512000000ull,190000000000ull,pair,sizeof pair);assert(gx_text_w(FN14,pair)<=152);
++  ui_lang=LANG_EN;fmt_traffic_pair(28440000000ull,190000000000ull,pair,sizeof pair);
++  assert(!strcmp(pair,"Used 28.44 / 190 GB") && gx_text_w(FN14,pair)<=152);
++  fmt_traffic_pair(512000000ull,190000000000ull,pair,sizeof pair);assert(gx_text_w(FN14,pair)<=152);
+   assert(gx_has_all(FN12,"今日用量套餐剩余已用请稍后重试"));
+   page=PG_TRAFFIC;compose();shot_write(UI_RUN,"traffic-overview");
+   assert(nhits==1 && hits[0].id==H_OPEN_TRAFFIC && hits[0].w==164);
+diff --git a/tests/test_u30pro_ui_i18n.py b/tests/test_u30pro_ui_i18n.py
+new file mode 100644
+index 0000000..604b02e
+--- /dev/null
++++ b/tests/test_u30pro_ui_i18n.py
+@@ -0,0 +1,56 @@
++"""The touch UI's English table (devices/u30pro/native/tools/ui/i18n.h): runs everywhere, no compiler needed.
++
++Every TR("...") format in the UI sources has a translation, each translation keeps the printf conversions of its
++Chinese key in the same order (snprintf gets the same arguments in both languages), and English text uses only
++characters the text fonts carry (ASCII and the · … ‹ ° the Chinese strings already use).
++"""
++import re
++import unittest
++
++from helpers import TOP
++
++UI = TOP / 'devices/u30pro/native/tools'
++PAIR = re.compile(r'\{\s*"((?:[^"\\]|\\.)*)"\s*,\s*"((?:[^"\\]|\\.)*)"\s*\}')
++CONV = re.compile(r'%[-+ #0]*\d*(?:\.\d+)?(?:hh|h|ll|l|z)?[diouxXeEfgGcs%]')
++
++
++def table():
++    text = (UI / 'ui/i18n.h').read_text(encoding='utf-8')
++    body = text[text.index('tr_table[] = {'):]
++    return PAIR.findall(body[:body.index('\n};')])
++
++
++class TouchUiTranslations(unittest.TestCase):
++    def test_keys_unique_and_formats_match(self):
++        pairs = table()
++        self.assertGreater(len(pairs), 200)
++        keys = [k for k, _ in pairs]
++        self.assertEqual(len(keys), len(set(keys)), 'duplicate Chinese key')
++        for zh, en in pairs:
++            self.assertTrue(en, zh)
++            self.assertEqual(CONV.findall(zh), CONV.findall(en), zh)
++
++    def test_english_uses_font_characters(self):
++        for zh, en in table():
++            self.assertTrue(all(' ' <= ch <= '~' or ch in '·…‹°' for ch in en), en)
++
++    def test_every_tr_format_is_translated(self):
++        keys = {k for k, _ in table()}
++        sources = [UI / 'u30pro_ui.c', *sorted((UI / 'ui').glob('*.h'))]
++        for path in sources:
++            for literal in re.findall(r'\bTR\("((?:[^"\\]|\\.)*)"\)', path.read_text(encoding='utf-8')):
++                if re.search('[一-鿿]', literal):
++                    self.assertIn(literal, keys, f'{path.name}: {literal}')
++
++    def test_language_shared_with_luci(self):
++        text = (UI / 'ui/i18n.h').read_text(encoding='utf-8')
++        self.assertIn('{ "en", "zh_cn" }', text)
++        self.assertIn('luci.main.lang', (UI / 'ui/bus.h').read_text(encoding='utf-8'))
++        self.assertIn("uci set luci.main.lang='en'", (TOP / 'tools/u30pro-package.py').read_text(encoding='utf-8'))
++        for init in (TOP / 'devices/u30pro/overlay/etc/init.d/u30pro-panel',
++                     TOP / 'devices/u30pro/native/ui/native-control/overlay/etc/init.d/u30pro-panel'):
++            self.assertIn('procd_add_reload_trigger u30pro_native_control luci', init.read_text(encoding='utf-8'))
++
++
++if __name__ == '__main__':
++    unittest.main()
+diff --git a/tools/u30pro-package.py b/tools/u30pro-package.py
+index 5506383..aa589e1 100644
+--- a/tools/u30pro-package.py
++++ b/tools/u30pro-package.py
+@@ -453,7 +453,7 @@ def finish():
+     shadow.write_text(re.sub(r'^root:[^:]*:', 'root:' + password + ':', shadow.read_text(), flags=re.M))
+     shadow.chmod(0o600)
+     defaults = ROOT/'etc/uci-defaults/99-u30pro'
+-    defaults.write_text("#!/bin/sh\nuci set system.@system[0].hostname='U30Pro'\nuci set system.@system[0].zonename='Asia/Shanghai'\nuci set system.@system[0].timezone='CST-8'\nuci set unisoc_modem.main.at_port='/dev/stty_nr2'\nuci set unisoc_modem.main.sim_slots='2'\nuci set unisoc_modem.main.platform_defaults='u30pro'\nuci set luci.main.lang='zh_cn'\nuci commit system\nuci commit unisoc_modem\nuci commit luci\nexit 0\n")
++    defaults.write_text("#!/bin/sh\nuci set system.@system[0].hostname='U30Pro'\nuci set system.@system[0].zonename='Asia/Shanghai'\nuci set system.@system[0].timezone='CST-8'\nuci set unisoc_modem.main.at_port='/dev/stty_nr2'\nuci set unisoc_modem.main.sim_slots='2'\nuci set unisoc_modem.main.platform_defaults='u30pro'\nuci set luci.main.lang='en'\nuci commit system\nuci commit unisoc_modem\nuci commit luci\nexit 0\n")
+     defaults.chmod(0o755)
+     defaults.write_text(defaults.read_text().replace("hostname='U30Pro'", "hostname='"+MODEL['hostname']+"'"))
+     target("zone=$(uci -c /target/etc/config show firewall | sed -n \"s/^firewall\\.\\([^.=]*\\)\\.name='wan'$/\\1/p\"); "

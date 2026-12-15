@@ -124,8 +124,11 @@ int main(int argc,char **argv) {
   frame(0,"",0);feed_set("traffic_used","28440000000");
   char b[32];fmt_traffic(190000000000ull,b,sizeof b);assert(!strcmp(b,"190.00 GB"));
   fmt_traffic(1260000000ull,b,sizeof b);assert(!strcmp(b,"1.26 GB"));
-  char pair[80];fmt_traffic_pair(28440000000ull,190000000000ull,pair,sizeof pair);
+  char pair[80];ui_lang=LANG_ZH;fmt_traffic_pair(28440000000ull,190000000000ull,pair,sizeof pair);
   assert(!strcmp(pair,"已用 28.44 / 190 GB") && gx_text_w(FN14,pair)<=152);
+  fmt_traffic_pair(512000000ull,190000000000ull,pair,sizeof pair);assert(gx_text_w(FN14,pair)<=152);
+  ui_lang=LANG_EN;fmt_traffic_pair(28440000000ull,190000000000ull,pair,sizeof pair);
+  assert(!strcmp(pair,"Used 28.44 / 190 GB") && gx_text_w(FN14,pair)<=152);
   fmt_traffic_pair(512000000ull,190000000000ull,pair,sizeof pair);assert(gx_text_w(FN14,pair)<=152);
   assert(gx_has_all(FN12,"今日用量套餐剩余已用请稍后重试"));
   page=PG_TRAFFIC;compose();shot_write(UI_RUN,"traffic-overview");

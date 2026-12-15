@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "i18n.h"
 
 #define SCREEN 240
 #define MAXHITS 48
@@ -140,15 +141,15 @@ static void fmt_traffic_pair(uint64_t used, uint64_t limit, char *out, size_t ca
         while (*end == '0') *end-- = 0;
         if (*end == '.') *end = 0;
     }
-    snprintf(out, cap, "已用 %s / %s %s", values[0], values[1], unit);
+    snprintf(out, cap, TR("已用 %s / %s %s"), values[0], values[1], unit);
 }
 
 static void fmt_duration(long s, char *out, size_t cap)
 {
 	if (s < 0) s = 0;
-	if (s >= 86400) snprintf(out, cap, "%ld天%ld时", s / 86400, (s % 86400) / 3600);
-	else if (s >= 3600) snprintf(out, cap, "%ld时%ld分", s / 3600, (s % 3600) / 60);
-	else snprintf(out, cap, "%ld分%ld秒", s / 60, s % 60);
+	if (s >= 86400) snprintf(out, cap, TR("%ld天%ld时"), s / 86400, (s % 86400) / 3600);
+	else if (s >= 3600) snprintf(out, cap, TR("%ld时%ld分"), s / 3600, (s % 3600) / 60);
+	else snprintf(out, cap, TR("%ld分%ld秒"), s / 60, s % 60);
 }
 
 static const char *wday_name(int w)
