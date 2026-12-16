@@ -3,6 +3,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -223,6 +224,38 @@ class RetainedRoot(unittest.TestCase):
                 mock.patch.object(package.runpy, 'run_path', side_effect=load), \
                 self.assertRaises(SourceCopyReached):
             package.canonical_boot()
+
+
+@unittest.skipUnless(os.name == 'posix', 'firmware staging runs on Linux')
+class FirstBootSettings(unittest.TestCase):
+    """99-u30pro runs again after every full update, over the kept /etc/config."""
+
+    def run_script(self, saved, first_setup=False):
+        with tempfile.TemporaryDirectory() as tmp:
+            mark = Path(tmp)/'mu300-first-setup'
+            if first_setup:
+                mark.touch()
+            script = package.first_boot_settings('F50Pro')
+            self.assertIn('/tmp/mu300-first-setup', script)
+            uci = Path(tmp)/'uci'
+            uci.write_text('#!/bin/sh\n[ "$1 $2" = "-q get" ] || { echo "$*"; exit 0; }\n'
+                           '[ "$3" = unisoc_modem.main.platform_defaults ] && [ -n "$SAVED" ] && echo "$SAVED"\n')
+            uci.chmod(0o755)
+            env = dict(os.environ, PATH=tmp+os.pathsep+os.environ['PATH'], SAVED=saved)
+            return subprocess.run(['sh', '-c', script.replace('/tmp/mu300-first-setup', str(mark))], env=env, check=True,
+                                  capture_output=True, text=True).stdout.splitlines()
+
+    def test_only_the_first_boot_sets_what_the_user_can_change(self):
+        modem = ['set unisoc_modem.main.at_port=/dev/stty_nr2', 'set unisoc_modem.main.sim_slots=2',
+                 'set unisoc_modem.main.platform_defaults=u30pro', 'commit unisoc_modem']
+        name = ['set system.@system[0].hostname=F50Pro', 'set system.@system[0].zonename=Asia/Shanghai',
+                'set system.@system[0].timezone=CST-8', 'commit system']
+        page = ['set luci.main.lang=zh_cn', 'set luci.main.mediaurlbase=/luci-static/aurora', 'commit luci']
+        for first_setup in (False, True):
+            self.assertEqual(self.run_script('', first_setup), name+page+modem)
+        self.assertEqual(self.run_script('u30pro'), modem)
+        # 90-mu300 has written its own name and zone over a replaced /etc/config/system: the model's again, not "mu300"
+        self.assertEqual(self.run_script('u30pro', first_setup=True), name+modem)
 
 
 if __name__ == '__main__':
