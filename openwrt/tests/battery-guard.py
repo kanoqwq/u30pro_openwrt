@@ -47,7 +47,9 @@ def main():
             print('PASS: three model stagers, idempotent offline service deployment, full build entry')
         else:
             service = (OVERLAY/'etc/init.d/unisoc-battery').read_text()
-            for model in ('f50', 'v50', 'mu300', 'u30air'):
+            # u30pro: the platform label alone (no product file here) must not start it;
+            # tests/test_u30pro_battery_guard.py covers the U30 Pro and the F50 Pro.
+            for model in ('f50', 'v50', 'mu300', 'u30air', 'u30pro'):
                 # Execute the real init function with a simulated model probe.
                 body = service.replace('/opt/mu300/bin/mu300-device 2>/dev/null', 'printf "$BOARD"')
                 shell = '''
