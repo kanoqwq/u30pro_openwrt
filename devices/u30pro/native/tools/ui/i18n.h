@@ -1,4 +1,4 @@
-/* Language of the screen UI: English (the default) or Chinese.
+/* Language of the screen UI: English or Chinese.
  *
  * The UI keeps its Chinese source strings as message identities: toasts, state and the feeder's labels stay Chinese inside the program,
  * and the text layer (gfx.h gx_text, gx_text_w, gx_fit, gx_has_all) shows the English line of a string that matches a key of the table
