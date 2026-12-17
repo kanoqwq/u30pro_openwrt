@@ -37,9 +37,11 @@ class PublicInputs(unittest.TestCase):
             self.assertEqual(build['installer_paths']({'installer_artifacts':self.root/'unused'}),roots)
             for path in roots.values():path.mkdir()
             lpac=self.root/'lpac';lpac.mkdir()
+            uhttpd=self.root/'uhttpd';uhttpd.mkdir()
             wifi=self.root/'wifi';wifi.mkdir()
             bluetooth=self.root/'bluetooth';bluetooth.mkdir()
             inspect=mock.Mock()
+            uhttpd_inspect=mock.Mock()
             wifi_inspect=mock.Mock()
             bluetooth_check=mock.Mock()
             original=runpy.run_path
@@ -47,6 +49,8 @@ class PublicInputs(unittest.TestCase):
             def load(path,*args,**kwargs):
                 if Path(path)==TOP/'openwrt/lpac-state.py':
                     return {'inspect':inspect}
+                if Path(path)==TOP/'openwrt/uhttpd-state.py':
+                    return {'inspect':uhttpd_inspect}
                 if Path(path)==TOP/'openwrt/wifi-sae-state.py':
                     return {'inspect':wifi_inspect}
                 if Path(path)==TOP/'tools/ble-decoder/build.py':
@@ -58,8 +62,10 @@ class PublicInputs(unittest.TestCase):
                     self.assertRaisesRegex(FileNotFoundError,'Makefile'):
                 build['check_inputs']({'installer_artifacts':self.root/'unused',
                                       'kernel_source':self.root,'lpac_apks':lpac,
+                                      'uhttpd_apks':uhttpd,
                                       'wifi_apks':wifi,'bluetooth_decoder':bluetooth})
             inspect.assert_called_once_with(lpac)
+            uhttpd_inspect.assert_called_once_with(uhttpd)
             wifi_inspect.assert_called_once_with(wifi)
             bluetooth_check.assert_called_once_with(bluetooth)
 
