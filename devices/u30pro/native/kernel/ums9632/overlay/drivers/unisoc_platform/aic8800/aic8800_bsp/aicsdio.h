@@ -131,9 +131,10 @@ void aicwf_sdio_func_deinit(struct aic_sdio_dev *sdiodev);
 int aicwf_sdio_flow_ctrl(struct aic_sdio_dev *sdiodev);
 int aicwf_sdio_recv_pkt(struct aic_sdio_dev *sdiodev, struct sk_buff *skbbuf, u32 size, u8 msg);
 int aicwf_sdio_send_pkt(struct aic_sdio_dev *sdiodev, u8 *buf, uint count);
-void *aicwf_sdio_bus_init(struct aic_sdio_dev *sdiodev);
+int aicwf_sdio_bus_init(struct aic_sdio_dev *sdiodev);
 void aicwf_sdio_release(struct aic_sdio_dev *sdiodev);
 void aicbsp_sdio_exit(void);
+void aicbsp_sdio_shutdown(void);
 int  aicbsp_sdio_init(void);
 void aicbsp_sdio_release(struct aic_sdio_dev *sdiodev);
 int aicwf_sdio_txpkt(struct aic_sdio_dev *sdiodev, struct sk_buff *pkt);
@@ -150,8 +151,6 @@ void aicwf_sdio_aggrbuf_reset(struct aicwf_tx_priv *tx_priv);
 extern void aicwf_hostif_ready(void);
 int aicwf_process_rxframes(struct aicwf_rx_priv *rx_priv);
 uint8_t crc8_ponl_107(uint8_t *p_buffer, uint16_t cal_size);
-int rwnx_disable_hostwake_irq(void);
-int rwnx_enable_hostwake_irq(void);
 int rwnx_unregister_hostwake_irq(struct device *dev);
 
 #endif /* AICWF_SDIO_SUPPORT */

@@ -105,8 +105,8 @@ void tcp_ack_deinit(struct rwnx_hw *priv)
 	for (i = 0; i < TCP_ACK_NUM; i++) {
 		drop_msg = NULL;
 
+		timer_shutdown_sync(&ack_m->ack_info[i].timer);
 		write_seqlock_bh(&ack_m->ack_info[i].seqlock);
-		del_timer(&ack_m->ack_info[i].timer);
 		drop_msg = ack_m->ack_info[i].msgbuf;
 		ack_m->ack_info[i].msgbuf = NULL;
 		write_sequnlock_bh(&ack_m->ack_info[i].seqlock);

@@ -562,6 +562,28 @@ static int rwnx_prep_tx(struct rwnx_hw *rwnx_hw, struct rwnx_txhdr *txhdr)
 	return 0;
 }
 
+/* Count a data descriptor on its first push, never again on retry or CFM. */
+static void rwnx_sta_tx_account(struct rwnx_sw_txhdr *tx)
+{
+	struct rwnx_sta *sta = tx->rwnx_sta;
+	const struct hostdesc *host = &tx->desc.host;
+
+	if (!sta || (host->flags & TXU_CNTRL_MGMT) || tx->raw_frame ||
+	    is_multicast_sta(host->staid) || !sta->valid ||
+	    sta->sta_idx != host->staid || sta->vif_idx != host->vif_idx)
+		return;
+
+	/* A queued AP unicast may outlive its destination's association. */
+	if ((RWNX_VIF_TYPE(tx->rwnx_vif) == NL80211_IFTYPE_AP ||
+	     RWNX_VIF_TYPE(tx->rwnx_vif) == NL80211_IFTYPE_P2P_GO) &&
+	    !(host->flags & TXU_CNTRL_USE_4ADDR) &&
+	    memcmp(sta->mac_addr, &host->eth_dest_addr, ETH_ALEN))
+		return;
+
+	sta->stats.tx_packets++;
+	sta->stats.tx_bytes += tx->frame_len;
+}
+
 /**
  *  rwnx_tx_push - Push one packet to fw
  *
@@ -594,6 +616,7 @@ void rwnx_tx_push(struct rwnx_hw *rwnx_hw, struct rwnx_txhdr *txhdr, int flags)
 		}
 	} else if (!(flags & RWNX_PUSH_RETRY)) {
 		txq->pkt_sent++;
+		rwnx_sta_tx_account(sw_txhdr);
 	}
 
 #ifdef CONFIG_RWNX_AMSDUS_TX

@@ -626,21 +626,25 @@ static int rwnx_load_firmware(u32 **fw_buf, const char *name, struct device *dev
 	if (ret < 0) {
 		printk("Load %s fail\n", name);
 		release_firmware(fw);
-		return -1;
+		return ret;
 	}
 
+	if (!fw->size || fw->size > INT_MAX
+#if defined(RF_WRITE_FILE_GKI) || defined(RF_WRITE_FILE)
+	    || (!strcmp(name, FW_RF_CALIB_FILE) &&
+		fw->size != sizeof_field(wf_rf_calib_res_drv_t, res_data))
+#endif
+	   ) {
+		release_firmware(fw);
+		return -EINVAL;
+	}
 	size = fw->size;
 	dst = (u32 *)fw->data;
-
-	if (size <= 0) {
-		printk("wrong size of firmware file\n");
-		release_firmware(fw);
-		return -1;
-	}
-
-
 	buffer = vmalloc(size);
-	memset(buffer, 0, size);
+	if (!buffer) {
+		release_firmware(fw);
+		return -ENOMEM;
+	}
 	memcpy(buffer, dst, size);
 
 	*fw_buf = buffer;
@@ -657,123 +661,72 @@ static int rwnx_load_firmware(u32 **fw_buf, const char *name, struct device *dev
     void *buffer = NULL;
     char *path = NULL;
     struct file *fp = NULL;
-    int size = 0, len = 0;// i = 0;
+    loff_t size;
+    int len;
     ssize_t rdlen = 0;
     //u32 *src = NULL, *dst = NULL;
 	MD5_CTX md5;
 	unsigned char decrypt[16];
-	char* custom_fw_path = NULL;
 
-    /* get the firmware path */
+    *fw_buf = NULL;
     path = __getname();
-	custom_fw_path = __getname();
-    if (!path) {
-        *fw_buf = NULL;
-        return -1;
+    if (!path)
+        return -ENOMEM;
+
+    /* Preserve the vendor user configuration override, opening it only once. */
+    if (!strcmp(name, custom_fw)) {
+        len = snprintf(path, FW_PATH_MAX_LEN, "%s/%s", custom_path, name);
+        if (len < FW_PATH_MAX_LEN)
+            fp = filp_open(path, O_RDONLY, 0);
     }
-	
-	len = snprintf(path, FW_PATH_MAX_LEN, "%s/%s", aic_fw_path, name);
-
-    //len = snprintf(path, FW_PATH_MAX_LEN, "%s", name);
-    if (len >= FW_PATH_MAX_LEN) {
-        AICWFDBG(LOGERROR, "%s: %s file's path too long\n", __func__, name);
-        *fw_buf = NULL;
-        __putname(path);
-        return -1;
-    }
-	
-	//printk("start check name");
-		if(!strcmp(name,custom_fw)){
-			printk("name is %s",name);
-			snprintf(custom_fw_path, FW_PATH_MAX_LEN, "%s/%s", custom_path, name);
-			fp = filp_open(custom_fw_path,O_RDONLY, 0);
-			if (IS_ERR_OR_NULL(fp)) {
-				printk("path failed to open %s",custom_fw_path);
-			} else {
-				printk("custom_path find file");
-				path = custom_fw_path;
-			}			
-		}		
-	//printk("end check name");
-
-    AICWFDBG(LOGINFO, "%s :firmware path = %s  \n", __func__, path);
-
-    /* open the firmware file */
-    fp = filp_open(path, O_RDONLY, 0);
     if (IS_ERR_OR_NULL(fp)) {
-        AICWFDBG(LOGERROR, "%s: %s file failed to open\n", __func__, name);
-        *fw_buf = NULL;
-        __putname(path);
-        fp = NULL;
-        return -1;
+        len = snprintf(path, FW_PATH_MAX_LEN, "%s/%s", aic_fw_path, name);
+        if (len >= FW_PATH_MAX_LEN) {
+            __putname(path);
+            return -ENAMETOOLONG;
+        }
+        fp = filp_open(path, O_RDONLY, 0);
     }
+    if (IS_ERR(fp)) {
+        int err = PTR_ERR(fp);
+
+        __putname(path);
+#if defined(RF_WRITE_FILE_GKI) || defined(RF_WRITE_FILE)
+        if (err == -ENOENT && !strcmp(name, FW_RF_CALIB_FILE))
+            return err;
+#endif
+        AICWFDBG(LOGERROR, "%s: cannot open %s (%d)\n", __func__, name, err);
+        return err;
+    }
+    AICWFDBG(LOGINFO, "%s: firmware path = %s\n", __func__, path);
 
     size = i_size_read(file_inode(fp));
-    if (size <= 0) {
-        AICWFDBG(LOGERROR, "%s: %s file size invalid %d\n", __func__, name, size);
-        *fw_buf = NULL;
-        __putname(path);
+    __putname(path);
+    if (size <= 0 || size > INT_MAX
+#if defined(RF_WRITE_FILE_GKI) || defined(RF_WRITE_FILE)
+        || (!strcmp(name, FW_RF_CALIB_FILE) &&
+            size != sizeof_field(wf_rf_calib_res_drv_t, res_data))
+#endif
+       ) {
         filp_close(fp, NULL);
-        fp = NULL;
-        return -1;
+        return -EINVAL;
     }
-
-    /* start to read from firmware file */
     buffer = kzalloc(size, GFP_KERNEL);
     if (!buffer) {
-        *fw_buf = NULL;
-        __putname(path);
         filp_close(fp, NULL);
-        fp = NULL;
-        return -1;
+        return -ENOMEM;
     }
-
-    #if LINUX_VERSION_CODE > KERNEL_VERSION(4, 13, 16)
+#if LINUX_VERSION_CODE > KERNEL_VERSION(4, 13, 16)
     rdlen = kernel_read(fp, buffer, size, &fp->f_pos);
-    #else
+#else
     rdlen = kernel_read(fp, fp->f_pos, buffer, size);
-    #endif
-
-    if (size != rdlen) {
-        AICWFDBG(LOGERROR, "%s: %s file rdlen invalid %d\n", __func__, name, (int)rdlen);
-        *fw_buf = NULL;
-        __putname(path);
-        filp_close(fp, NULL);
-        fp = NULL;
-        kfree(buffer);
-        buffer = NULL;
-        return -1;
-    }
-    if (rdlen > 0) {
-        fp->f_pos += rdlen;
-    }
-
-#if 0
-    /*start to transform the data format*/
-    src = (u32 *)buffer;
-    dst = (u32 *)kzalloc(size, GFP_KERNEL);
-
-    if (!dst) {
-        *fw_buf = NULL;
-        __putname(path);
-        filp_close(fp, NULL);
-        fp = NULL;
-        kfree(buffer);
-        buffer = NULL;
-        return -1;
-    }
-
-    for (i = 0; i < (size/4); i++) {
-        dst[i] = src[i];
-    }
 #endif
-
-    __putname(path);
     filp_close(fp, NULL);
-    fp = NULL;
-    //kfree(buffer);
-    //buffer = NULL;
-    *fw_buf = (u32*)buffer;
+    if (size != rdlen) {
+        kfree(buffer);
+        return rdlen < 0 ? rdlen : -EIO;
+    }
+    *fw_buf = buffer;
 
 	MD5Init(&md5);
 	MD5Update(&md5, (unsigned char *)buffer, size);
@@ -3385,7 +3338,13 @@ int rwnx_platform_init(struct rwnx_plat *rwnx_plat, void **platform_data)
 	g_rwnx_plat = rwnx_plat;
 
 #if defined CONFIG_RWNX_FULLMAC
-	return rwnx_cfg80211_init(rwnx_plat, platform_data);
+	{
+		int ret = rwnx_cfg80211_init(rwnx_plat, platform_data);
+
+		if (ret)
+			g_rwnx_plat = NULL;
+		return ret;
+	}
 #elif defined CONFIG_RWNX_FHOST
 	return rwnx_fhost_init(rwnx_plat, platform_data);
 #endif
@@ -3404,6 +3363,7 @@ void rwnx_platform_deinit(struct rwnx_hw *rwnx_hw)
 
 #if defined CONFIG_RWNX_FULLMAC
 	rwnx_cfg80211_deinit(rwnx_hw);
+	g_rwnx_plat = NULL;
 #elif defined CONFIG_RWNX_FHOST
 	rwnx_fhost_deinit(rwnx_hw);
 #endif

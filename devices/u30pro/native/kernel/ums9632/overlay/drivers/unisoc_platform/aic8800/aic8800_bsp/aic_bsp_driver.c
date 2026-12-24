@@ -102,7 +102,6 @@ static int bsp_exception_event(struct rwnx_cmd_mgr *cmd_mgr)
 //#define SDIO_OTHER_INTERRUPT (0x1ul << 7)
 static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 {
-	bool defer_push = false;
 	int err = 0;
 	#if 0
 	int ret = 0;
@@ -133,8 +132,8 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 		}
 		last = list_entry(cmd_mgr->cmds.prev, struct rwnx_cmd, list);
 		if (last->flags & (RWNX_CMD_FLAG_WAIT_ACK | RWNX_CMD_FLAG_WAIT_PUSH)) {
-			cmd->flags |= RWNX_CMD_FLAG_WAIT_PUSH;
-			defer_push = true;
+			spin_unlock_bh(&cmd_mgr->lock);
+			return -EBUSY;
 		}
 	}
 
@@ -151,16 +150,8 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 	cmd_mgr->queue_sz++;
 	spin_unlock_bh(&cmd_mgr->lock);
 
-	if (!defer_push) {
-		//printk("queue:id=%x, param_len=%u\n", cmd->a2e_msg->id, cmd->a2e_msg->param_len);
-		rwnx_set_cmd_tx((void *)(cmd_mgr->sdiodev), cmd->a2e_msg, sizeof(struct lmac_msg) + cmd->a2e_msg->param_len);
-		//rwnx_ipc_msg_push(rwnx_hw, cmd, RWNX_CMD_A2EMSG_LEN(cmd->a2e_msg));
-		kfree(cmd->a2e_msg);
-	} else {
-		//WAKE_CMD_WORK(cmd_mgr);
-		printk("ERR: never defer push!!!!");
-		return 0;
-	}
+	rwnx_set_cmd_tx(cmd_mgr->sdiodev, cmd->a2e_msg,
+			sizeof(struct lmac_msg) + cmd->a2e_msg->param_len);
 #if 0
 	while(start_bsp){
 		 ret = aicwf_sdio_readb(sdiodev, sdiodev->sdio_reg.misc_int_status_reg, &intstatus);
@@ -218,33 +209,18 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 #endif
 	if (!(cmd->flags & RWNX_CMD_FLAG_NONBLOCK)) {
 		unsigned long tout = msecs_to_jiffies(RWNX_80211_CMD_TIMEOUT_MS * cmd_mgr->queue_sz);
-		if (!wait_for_completion_killable_timeout(&cmd->complete, tout)) {
-			printk(KERN_CRIT"cmd timed-out\n");
-			cmd_dump(cmd);
-			if (aicbsp_sdiodev->func->irq_handler) {
-				sdio_claim_host(aicbsp_sdiodev->func);
-				sdio_release_irq(aicbsp_sdiodev->func);
-				sdio_release_host(aicbsp_sdiodev->func);
-			}
-			spin_lock_bh(&cmd_mgr->lock);
-		//	cmd_mgr->state = RWNX_CMD_MGR_STATE_CRASHED;
-			if (!(cmd->flags & RWNX_CMD_FLAG_DONE)) {
-				cmd->result = -ETIMEDOUT;
-				cmd_complete(cmd_mgr, cmd);
-				list_del(&cmd->list);
-				cmd_mgr->queue_sz--;
-				kfree(cmd);
-			}
-			spin_unlock_bh(&cmd_mgr->lock);
-			bsp_exception_event(cmd_mgr);
-			err = -ETIMEDOUT;
-		} else {
-			spin_lock_bh(&cmd_mgr->lock);
-			list_del(&cmd->list);
-			cmd_mgr->queue_sz--;
-			spin_unlock_bh(&cmd_mgr->lock);
-			kfree(cmd);
+		long waited = wait_for_completion_killable_timeout(&cmd->complete, tout);
+
+		spin_lock_bh(&cmd_mgr->lock);
+		if (!(cmd->flags & RWNX_CMD_FLAG_DONE)) {
+			err = waited < 0 ? waited : -ETIMEDOUT;
+			cmd->flags |= RWNX_CMD_FLAG_DONE;
 		}
+		list_del_init(&cmd->list);
+		cmd_mgr->queue_sz--;
+		spin_unlock_bh(&cmd_mgr->lock);
+		if (err == -ETIMEDOUT)
+			bsp_exception_event(cmd_mgr);
 	} else {
 		cmd->result = 0;
 	}
@@ -443,11 +419,15 @@ static int rwnx_send_msg(struct aic_sdio_dev *sdiodev, const void *msg_params,
 	if (sdiodev->bus_if->state != BUS_UP_ST) {
 		rwnx_msg_free(msg, msg_params);
 		printk("bus is down\n");
-		return 0;
+		return -ESHUTDOWN;
 	}
 
 	nonblock = 0;
 	cmd = kzalloc(sizeof(struct rwnx_cmd), nonblock ? GFP_ATOMIC : GFP_KERNEL);
+	if (!cmd) {
+		kfree(msg);
+		return -ENOMEM;
+	}
 	cmd->result  = -EINTR;
 	cmd->id      = msg->id;
 	cmd->reqid   = reqid;
@@ -465,8 +445,8 @@ static int rwnx_send_msg(struct aic_sdio_dev *sdiodev, const void *msg_params,
 		rwnx_set_cmd_tx((void *)(sdiodev), cmd->a2e_msg, sizeof(struct lmac_msg) + cmd->a2e_msg->param_len);
 	}
 
-	if (!reqcfm)
-		kfree(cmd);
+	kfree(msg);
+	kfree(cmd);
 
 	return ret;
 }
@@ -2055,7 +2035,6 @@ int aicwifi_init(struct aic_sdio_dev *sdiodev)
 			return -1;
 		}
 	}
-		rwnx_unregister_hostwake_irq(sdiodev->dev);
 
 #if (defined(CONFIG_GPIO_WAKEUP) || defined(CONFIG_SDIO_PWRCTRL))
 	if (aicwf_sdio_writeb(sdiodev, sdiodev->sdio_reg.wakeup_reg, 4)) {
@@ -2112,7 +2091,7 @@ void aicbsp_platform_deinit(struct aic_sdio_dev *sdiodev)
 	(void)sdiodev;
 }
 int oob_ok = 0;
-int aicbsp_driver_fw_init(struct aic_sdio_dev *sdiodev)
+static int aicbsp_upload_fw(struct aic_sdio_dev *sdiodev)
 {
 	u32 mem_addr;
 	struct dbg_mem_read_cfm rd_mem_addr_cfm;
@@ -2241,6 +2220,18 @@ int aicbsp_driver_fw_init(struct aic_sdio_dev *sdiodev)
 		return ret;
 
 	return 0;
+}
+
+int aicbsp_driver_fw_init(struct aic_sdio_dev *sdiodev)
+{
+	int ret = aicbsp_upload_fw(sdiodev);
+
+	rwnx_unregister_hostwake_irq(sdiodev->dev);
+	sdio_claim_host(sdiodev->func);
+	if (sdiodev->func->irq_handler == aicwf_sdio_hal_irqhandler)
+		sdio_release_irq(sdiodev->func);
+	sdio_release_host(sdiodev->func);
+	return ret;
 }
 
 int aicbsp_get_feature(struct aicbsp_feature_t *feature, char *fw_path)

@@ -23,13 +23,12 @@ int aicwf_bus_init(uint bus_hdrlen, struct device *dev)
 {
 	int ret = 0;
 	struct aicwf_bus *bus_if;
-	int errnum = 0;
 
 	if (!dev) {
 		txrx_err("device not found\n");
 		return -1;
 	}
-	bus_if = dev_get_drvdata(dev);
+	bus_if = aicbsp_get_drvdata(dev);
 	bus_if->cmd_buf = kzalloc(CMD_BUF_MAX, GFP_KERNEL);
 	if (!bus_if->cmd_buf) {
 		ret = -ENOMEM;
@@ -45,17 +44,15 @@ int aicwf_bus_init(uint bus_hdrlen, struct device *dev)
 #ifdef AICWF_SDIO_SUPPORT
 	bus_if->bustx_thread = kthread_run(aicwf_sdio_bustx_thread, (void *)bus_if, "aicwf_bustx_thread");
 	if (IS_ERR(bus_if->bustx_thread)) {
-		bus_if->bustx_thread  = NULL;
-		txrx_err("aicwf_bustx_thread run fail\n");
-		ret = -1;
+		ret = PTR_ERR(bus_if->bustx_thread);
+		bus_if->bustx_thread = NULL;
 		goto fail;
 	}
 
 	bus_if->busrx_thread = kthread_run(aicwf_sdio_busrx_thread, (void *)bus_if->bus_priv.sdio->rx_priv, "aicwf_busrx_thread");
 	if (IS_ERR(bus_if->busrx_thread)) {
-		bus_if->busrx_thread  = NULL;
-		txrx_err("aicwf_bustx_thread run fail\n");
-		ret = -1;
+		ret = PTR_ERR(bus_if->busrx_thread);
+		bus_if->busrx_thread = NULL;
 		goto fail;
 	}
 		//new oob feature
@@ -63,10 +60,8 @@ int aicwf_bus_init(uint bus_hdrlen, struct device *dev)
     if(bus_if->bus_priv.sdio->oob_enable){
         bus_if->busirq_thread = kthread_run(aicwf_sdio_busirq_thread, (void *)bus_if->bus_priv.sdio->rx_priv, "aicwf_busirq_thread");
 		if (IS_ERR(bus_if->busirq_thread)) {
-			errnum = PTR_ERR(bus_if->busirq_thread);
-			bus_if->busirq_thread  = NULL;
-			txrx_err("aicwf_busirq_thread run fail, errnum is %d\n", errnum);
-			ret = -1;
+			ret = PTR_ERR(bus_if->busirq_thread);
+			bus_if->busirq_thread = NULL;
 			goto fail;
 		}
     }
@@ -75,8 +70,6 @@ int aicwf_bus_init(uint bus_hdrlen, struct device *dev)
 #endif
 	return ret;
 fail:
-	aicwf_bus_deinit(dev);
-
 	return ret;
 }
 
@@ -95,16 +88,13 @@ void aicwf_bus_deinit(struct device *dev)
 
 	sdiodev = bus_if->bus_priv.sdio;
 
-	if (bus_if->cmd_buf) {
-		kfree(bus_if->cmd_buf);
-		bus_if->cmd_buf = NULL;
-	}
-
 	if (bus_if->bustx_thread) {
 		complete_all(&bus_if->bustx_trgg);
 		kthread_stop(bus_if->bustx_thread);
 		bus_if->bustx_thread = NULL;
 	}
+	kfree(bus_if->cmd_buf);
+	bus_if->cmd_buf = NULL;
 }
 
 void aicwf_frame_tx(void *dev, struct sk_buff *skb)

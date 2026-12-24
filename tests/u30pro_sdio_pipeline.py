@@ -101,8 +101,12 @@ class Pipeline(unittest.TestCase):
                         release.index('aicwf_bus_deinit'))
         deinit = function((DRIVER / 'aicwf_txrxif.c').read_text(), 'aicwf_bus_deinit')
         for name in ('bustx_thread', 'busirq_thread', 'busrx_thread'):
-            self.assertLess(deinit.index('kthread_stop(bus_if->' + name + ')'),
-                            deinit.index('rwnx_platform_deinit'))
+            self.assertIn('kthread_stop(bus_if->' + name + ')', deinit)
+        self.assertNotIn('rwnx_platform_deinit(sdiodev', deinit)
+        remove = function(src, 'aicwf_sdio_remove')
+        destroy = function(src, 'aicwf_sdio_destroy')
+        self.assertLess(remove.index('aicwf_sdio_release'), remove.index('aicwf_sdio_destroy'))
+        self.assertIn('rwnx_platform_deinit(sdiodev->rwnx_hw)', destroy)
         stop = function(src, 'aicwf_sdio_bus_stop')
         self.assertLess(stop.index('aicwf_txpipe_cancel'), stop.index('down_interruptible'))
         for name in ('aicwf_sdio_flow_ctrl', 'aicwf_sdio_flow_ctrl_msg', 'aicwf_sdio_tx_msg'):

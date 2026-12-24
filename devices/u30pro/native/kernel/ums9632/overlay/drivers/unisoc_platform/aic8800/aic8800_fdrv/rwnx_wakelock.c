@@ -13,13 +13,16 @@ struct wakeup_source *rwnx_wakeup_init(const char *name)
 {
 	struct wakeup_source *ws;
 	ws = wakeup_source_create(name);
-	wakeup_source_add(ws);
+	if (ws)
+		wakeup_source_add(ws);
 	return ws;
 }
 
 void rwnx_wakeup_deinit(struct wakeup_source *ws)
 {
-	if (ws && ws->active)
+	if (!ws)
+		return;
+	if (ws->active)
 		__pm_relax(ws);
 	wakeup_source_remove(ws);
 	wakeup_source_destroy(ws);

@@ -209,6 +209,7 @@ struct aicwf_rx_priv {
 
 	void *rwnx_vif;
 	atomic_t rx_cnt;
+	u64 malformed_frames;
 	u32 data_len;
 	spinlock_t rxqlock;
 	#ifdef CONFIG_PREALLOC_RX_SKB

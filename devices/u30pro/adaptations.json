@@ -231,28 +231,28 @@
   },
   "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/aicwf_sdio.c": {
     "source_sha256": "e8fdab7cc2c01bf61ec5ebd81780503758b6c95c74087f38f259a2b8b49dfb25",
-    "sha256": "d54f70b5007b3ca922cbb82a0a87b6f72af1bc0fb1092f342e57ee79905f25f0",
-    "reason": "Adapt the AIC aggregate-writer idea from 33333s/U30pro-openwrt ff4f4906e755b7e9286c2963d9f27e11b2dadccb to per-device bounded queues, byte-accurate pool protection, ordered command/credit barriers and cancellable lifecycle. Reuse the reserved pool with two extra buffers, block sleep while writes are pending and join owners before freeing. Add atomic SDIO timing/error counters. Preserve existing 204.8 MHz clocks, CPU policy, thermal control, firmware and modem ownership; no QoS boost, affinity pinning or new recovery resets. Backport 08bda84b05889068490655f8e93d6aa649aba95e with per-host activity-triggered tuning, no idle timer, synchronized suspend/remove, bounded scan and complete DLL/DMA rollback. Retune after successful card timing setup; retry only non-destructive credit reads with restored core CRC policy, abort CRC-failed FIFO transfers without replaying partial data. Keep 204.8 MHz, local TX pipeline and dynamic storage/boot contracts."
+    "sha256": "310ddc74b98d8356ec088a2919a66f4246d28011a70a84008f569a594b20084f",
+    "reason": "Adapt the AIC aggregate-writer idea from 33333s/U30pro-openwrt ff4f4906e755b7e9286c2963d9f27e11b2dadccb to per-device bounded queues, byte-accurate pool protection, ordered command/credit barriers and cancellable lifecycle. Reuse the reserved pool with two extra buffers, block sleep while writes are pending and join owners before freeing. Add atomic SDIO timing/error counters. Preserve existing 204.8 MHz clocks, CPU policy, thermal control, firmware and modem ownership; no QoS boost, affinity pinning or new recovery resets. Backport 08bda84b05889068490655f8e93d6aa649aba95e with per-host activity-triggered tuning, no idle timer, synchronized suspend/remove, bounded scan and complete DLL/DMA rollback. Retune after successful card timing setup; retry only non-destructive credit reads with restored core CRC policy, abort CRC-failed FIFO transfers without replaying partial data. Keep 204.8 MHz, local TX pipeline and dynamic storage/boot contracts. 2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
   },
   "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/aicwf_sdio.h": {
     "source_sha256": "da33be0244d3accb9868a13c3c3f07e0ed4767587f1d087e73db77f4fde8bc3b",
-    "sha256": "05294259497b7bdecaa28cc72603556c34d08567a027fc9c95cd635f570e323f",
-    "reason": "Adapt the AIC aggregate-writer idea from 33333s/U30pro-openwrt ff4f4906e755b7e9286c2963d9f27e11b2dadccb to per-device bounded queues, byte-accurate pool protection, ordered command/credit barriers and cancellable lifecycle. Reuse the reserved pool with two extra buffers, block sleep while writes are pending and join owners before freeing. Add atomic SDIO timing/error counters. Preserve existing 204.8 MHz clocks, CPU policy, thermal control, firmware and modem ownership; no QoS boost, affinity pinning or new recovery resets. Backport 08bda84b05889068490655f8e93d6aa649aba95e with per-host activity-triggered tuning, no idle timer, synchronized suspend/remove, bounded scan and complete DLL/DMA rollback. Retune after successful card timing setup; retry only non-destructive credit reads with restored core CRC policy, abort CRC-failed FIFO transfers without replaying partial data. Keep 204.8 MHz, local TX pipeline and dynamic storage/boot contracts."
+    "sha256": "96ca4f483ddada2ba05ecebf9ceeb80d9b8ff09e6ea640e3bc2f7c3baf2f5a75",
+    "reason": "Adapt the AIC aggregate-writer idea from 33333s/U30pro-openwrt ff4f4906e755b7e9286c2963d9f27e11b2dadccb to per-device bounded queues, byte-accurate pool protection, ordered command/credit barriers and cancellable lifecycle. Reuse the reserved pool with two extra buffers, block sleep while writes are pending and join owners before freeing. Add atomic SDIO timing/error counters. Preserve existing 204.8 MHz clocks, CPU policy, thermal control, firmware and modem ownership; no QoS boost, affinity pinning or new recovery resets. Backport 08bda84b05889068490655f8e93d6aa649aba95e with per-host activity-triggered tuning, no idle timer, synchronized suspend/remove, bounded scan and complete DLL/DMA rollback. Retune after successful card timing setup; retry only non-destructive credit reads with restored core CRC policy, abort CRC-failed FIFO transfers without replaying partial data. Keep 204.8 MHz, local TX pipeline and dynamic storage/boot contracts. 2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
   },
   "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/aicwf_txrxif.h": {
     "source_sha256": "6db30fd80a036e435975869fe6de2ed0fdfbdc9e11111aebed34eef830a2a52c",
-    "sha256": "4980a167bd221d146c4ceb7c601a5d19d40ba8d0a02de2150c673777d2939996",
-    "reason": "Adapt the AIC aggregate-writer idea from 33333s/U30pro-openwrt ff4f4906e755b7e9286c2963d9f27e11b2dadccb to per-device bounded queues, byte-accurate pool protection, ordered command/credit barriers and cancellable lifecycle. Reuse the reserved pool with two extra buffers, block sleep while writes are pending and join owners before freeing. Add atomic SDIO timing/error counters. Preserve existing 204.8 MHz clocks, CPU policy, thermal control, firmware and modem ownership; no QoS boost, affinity pinning or new recovery resets."
+    "sha256": "ee93590034b6530d02477c98110e4a622a1e71b447f9338b0fb46b83c2d8b6be",
+    "reason": "Adapt the AIC aggregate-writer idea from 33333s/U30pro-openwrt ff4f4906e755b7e9286c2963d9f27e11b2dadccb to per-device bounded queues, byte-accurate pool protection, ordered command/credit barriers and cancellable lifecycle. Reuse the reserved pool with two extra buffers, block sleep while writes are pending and join owners before freeing. Add atomic SDIO timing/error counters. Preserve existing 204.8 MHz clocks, CPU policy, thermal control, firmware and modem ownership; no QoS boost, affinity pinning or new recovery resets. 2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
   },
   "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/aicwf_txrxif.c": {
     "source_sha256": "ad7f7ef34daa5ecfeca4cc438a362976b165660df75a3ccdc0b5e34ecf0db1e5",
-    "sha256": "4770884edb6a6a1450ba96b380365f229ad93ef4679dc1fe1af5f09650089ed0",
-    "reason": "Quiesce and join AIC SDIO TX/RX/IRQ workers before releasing rwnx_hw and the command buffer, so the aggregate writer lifecycle cannot outlive its transport/platform owners. RX buffer cleanup remains in its existing owner. Preserve data/firmware protocols and normal startup. Check every worker start immediately and propagate its error; clear the released SDIO platform pointer so nested failure cleanup cannot free it twice."
+    "sha256": "824320d2af3322ca64d10c9e17dda2c4416d07c841b9826cdd1b07304c0f00d8",
+    "reason": "Quiesce and join AIC SDIO TX/RX/IRQ workers before releasing rwnx_hw and the command buffer, so the aggregate writer lifecycle cannot outlive its transport/platform owners. RX buffer cleanup remains in its existing owner. Preserve data/firmware protocols and normal startup. Check every worker start immediately and propagate its error; clear the released SDIO platform pointer so nested failure cleanup cannot free it twice. 2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
   },
   "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_bsp/aicsdio.c": {
     "source_sha256": "656a5b34ca03de7826836ff1a4e69f3bd7bd65b4cbd84f5dea88d5196adee6d7",
-    "sha256": "d66b29979489adc07a4bb46e94a673c16b29eabaac20f0a336d7d1afa6dfc19f",
-    "reason": " Backport 08bda84b05889068490655f8e93d6aa649aba95e with per-host activity-triggered tuning, no idle timer, synchronized suspend/remove, bounded scan and complete DLL/DMA rollback. Retune after successful card timing setup; retry only non-destructive credit reads with restored core CRC policy, abort CRC-failed FIFO transfers without replaying partial data. Keep 204.8 MHz, local TX pipeline and dynamic storage/boot contracts."
+    "sha256": "5a19f6b61ff486365150c29a858d24514882f33939d3905ebea5608b8685a32b",
+    "reason": " Backport 08bda84b05889068490655f8e93d6aa649aba95e with per-host activity-triggered tuning, no idle timer, synchronized suspend/remove, bounded scan and complete DLL/DMA rollback. Retune after successful card timing setup; retry only non-destructive credit reads with restored core CRC policy, abort CRC-failed FIFO transfers without replaying partial data. Keep 204.8 MHz, local TX pipeline and dynamic storage/boot contracts. 2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
   },
   "kernel/ums9632/overlay/drivers/unisoc_platform/net/sipa_v3/sipa_priv.h": {
     "source_sha256": "170e0e051abc46288fd2825d334e3c75f7872576f469675d46677d1276f6c48b",
@@ -306,8 +306,8 @@
   },
   "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/rwnx_msg_tx.c": {
     "source_sha256": "030b20b74960e5b38fa8ddb9e0ba16c65e4b820b9a4278d8ad7b669404155e0b",
-    "sha256": "b8c64b2a43eecef1612dcc626699a094bb90a1556427a32a98137d54629dff4e",
-    "reason": "Preserve the peer VHT Operating Mode Notification byte in ME_STA_ADD_REQ. The old code passed opmode_notif_used (boolean), coercing any supplied mode to 0x01 (40 MHz, one RX spatial stream). Keep the existing presence flag and all actual peer limits. Shared by U30 Pro and F50 Pro; no device or firmware-version gates."
+    "sha256": "dd78aa84fa59a317f78be95ccebc7c2010a08a747f7657932fe29d9ea790eea7",
+    "reason": "Preserve the peer VHT Operating Mode Notification byte in ME_STA_ADD_REQ. The old code passed opmode_notif_used (boolean), coercing any supplied mode to 0x01 (40 MHz, one RX spatial stream). Keep the existing presence flag and all actual peer limits. Shared by U30 Pro and F50 Pro; no device or firmware-version gates. 2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
   },
   "kernel/ums9632/overlay/drivers/unisoc_platform/net/sipa_v3/sipa_dummy.c": {
     "source_sha256": "83c80370117d33dd3340bfbdaa7f5aaf5aa1ce8442b09aebf772f69651b6e6f2",
@@ -318,5 +318,100 @@
     "source_sha256": "857b64448c73aa4a5e28ba6432fa790b61a47ccd52e32f72d95b6b18a5ce34a3",
     "sha256": "ad2a5c954f5268cad2c97c12647da1592e1d24282237ed074c353f042b9eea0d",
     "reason": "Native UI adaptation. Review PR #19/#23: event-driven battery guard integration and screen language support; retain Chinese defaults."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_bsp/aic_bsp_driver.c": {
+    "source_sha256": "429d0c6455887632a9ff709354c97cb61a0e9819cbea8b9d383631ad9d066a49",
+    "sha256": "b5d7fa13eb0bd88461621eaccc5891edcdae6907f21c4bc8f4535f2afc06cc89",
+    "reason": "2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_bsp/aic_bsp_main.c": {
+    "source_sha256": "cfee93dba37abbc35ea0f791eae561d31fb22cdfe52e19a7259dbd174de941eb",
+    "sha256": "eb53e4c94ea24b838ff1cd8699cc967e55dac2c86c5871e43c54a64b034202c3",
+    "reason": "2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_bsp/aicsdio.h": {
+    "source_sha256": "e30aa0b019bbeb12958240d6993d14786bd6aec51bbc82d3659d382b7fe50c31",
+    "sha256": "7c0096048761e588ec4945d967b928e80399dbc95dc79da2d081ee4631823b66",
+    "reason": "2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_bsp/aicsdio_txrxif.c": {
+    "source_sha256": "8842f7b0d745d162ec391a703b79962daea889f2656ac613e99f838d9434fe53",
+    "sha256": "d18a3db567d99840e59603e79b65b99dcbe93fe9496e19568ce95a33acfabfc7",
+    "reason": "2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/aic_vendor.c": {
+    "source_sha256": "8ebcf230298d27a71d7cd02abaa227733ce57d3dd3be26730baa53d28f16cbee",
+    "sha256": "eff6318575ec585d8244215a06fc856071ae02d400e3c6d9a8425d0ea87d9171",
+    "reason": "2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/aicwf_compat_8800d80.c": {
+    "source_sha256": "d68df2c6ae313eef0d4834d6f940e6270c8cbdbb1e91e8df94d1b246fd5d980b",
+    "sha256": "37729eaa27c5bd6be3943c388ba69af6f54c11b3d05b6c9f2664d0b3b3077174",
+    "reason": "2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/aicwf_tcp_ack.c": {
+    "source_sha256": "039b0c639e1c1eb579044a4598fafafd0e2ea84b8326372010d7803fd176f6e5",
+    "sha256": "457f4f6977d8ca85aef0143f60abdf291cdca5a547c6cb602ecff708fdd31c6e",
+    "reason": "2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/rwnx_cmds.c": {
+    "source_sha256": "65b763a1784d5da6dd9271fd789912f0937cb6a830467ca45129022c0e517f36",
+    "sha256": "a7e2ce5307ccb97fb9183e80d91279af7593e9f0cea977cf0edb001b1ee26a3a",
+    "reason": "2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/rwnx_cmds.h": {
+    "source_sha256": "96d206eb902c818359fa071b1994c785b1775845ffa6466e6572578cf87c5088",
+    "sha256": "6185639d7420ff4d5c2c521a04ab79de30b08899453b6cf60520b5f029473c87",
+    "reason": "2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/rwnx_defs.h": {
+    "source_sha256": "3d4fde2bb0785897a0e8a154bdacc7c8b4a31b2d2b8edec75ca7c0aaf1a68089",
+    "sha256": "def44a97500fa2c0655de25f77457434eecd83a790f3ed44ec5b955678a345a1",
+    "reason": "2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/rwnx_main.c": {
+    "source_sha256": "d1627dded9bad9ac35a69489c628d1c978aaad1d8151ac2d7d213cc6f0780b24",
+    "sha256": "b187381475999b138930fdffad79fd17839a6124738c2c7bf4a0bae596cd162e",
+    "reason": "2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/rwnx_main.h": {
+    "source_sha256": "ebfe5736d13070d13867613c960cf6dec11e0199e6eb099d2a9a9b5f5813f5c9",
+    "sha256": "49338e1cafbb701a5ffbe86c440f2f2474599222208a9302976ede4c27b639a9",
+    "reason": "2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/rwnx_msg_rx.c": {
+    "source_sha256": "fa96000fabede1dbfef7e6d0aff194017563f3352f65ebae608dfb864e94f25e",
+    "sha256": "44fb2f7a78fca4dfc72cab9b25ed12ca299f5ed0db77651e1bed6c9a38725fe0",
+    "reason": "2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/rwnx_msg_rx.h": {
+    "source_sha256": "b90830a08607da0bd441554a64585d4eaf492de038af01a6bcfb3ded25d2c4f1",
+    "sha256": "40f0a198c7d0b690a857601dbc973cc5ee816214a1a0bbdc42a03df90ec15dad",
+    "reason": "2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/rwnx_platform.c": {
+    "source_sha256": "377ba55c92c1394733a05ef20dcc7252df3e9c8a62b44d63d539f4efcf46ede7",
+    "sha256": "15ff191cbbd6cd2897124ebe3cae739949ceb67a1e97b8950981cdd15eaff930",
+    "reason": "2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/rwnx_rx.c": {
+    "source_sha256": "d94b43e1a5ab14cbe1f8728857ba99184e1b71d75c3ae51e7dc9bdafb5be0139",
+    "sha256": "7ea843ccd30d50d14594655e4885753e691be8e137de62ba8937b042e63a5ec7",
+    "reason": "2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/rwnx_tx.c": {
+    "source_sha256": "1897852a935f8a7adff598746be7775fe18a5059e696ef0409274ffb00741bb7",
+    "sha256": "487b713bdd227b7321c61baf3bc848252d8c4b4a4cb02bff4f67dca185625f60",
+    "reason": "2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/rwnx_wakelock.c": {
+    "source_sha256": "44183b479451910974bb9b91289de03279c3eac7056e23f7fd60e1f52633bd31",
+    "sha256": "319c7d688d309fdb7e84ac0fde5b5f7396a9779cd8dae6e02523a3cacf4e7d47",
+    "reason": "2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/sdio_host.c": {
+    "source_sha256": "7c31708f3ab180a883cceb99952f0471f08de939bd5ba78e577c46bf338f6c64",
+    "sha256": "a382f6e06081c9eaec094ddaa1228378c383fcf2176b7ebf2ba3e35f0e33061f",
+    "reason": "2026-12-24: F50 Pro / U30 Pro AIC8800D80X2 fixes: request firmware RF calibration when cache is absent (568-byte confirmation), fix hostwake IRQ 59 double-free and SDIO bus/command recovery lifecycle, and track per-STA RX/TX bytes and packets under cb_lock -> tx_lock. Verified on MU3356 board 6 ARM64 6.12.94-u30pro-p1."
   }
 }

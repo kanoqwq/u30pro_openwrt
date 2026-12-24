@@ -46,67 +46,9 @@ static void cmd_complete(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 	//RWNX_DBG(RWNX_FN_ENTRY_STR);
 	lockdep_assert_held(&cmd_mgr->lock);
 
-	//list_del(&cmd->list);
-	//cmd_mgr->queue_sz--;
-
 	cmd->flags |= RWNX_CMD_FLAG_DONE;
-	if (cmd->flags & RWNX_CMD_FLAG_NONBLOCK) {
-		rwnx_cmd_free(cmd);//kfree(cmd);
-	} else {
-		if (RWNX_CMD_WAIT_COMPLETE(cmd->flags)) {
-			cmd->result = 0;
-			complete(&cmd->complete);
-		}
-	}
-}
-
-int cmd_mgr_queue_force_defer(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
-{
-	bool defer_push = false;
-
-	RWNX_DBG(RWNX_FN_ENTRY_STR);
-#ifdef CREATE_TRACE_POINTS
-	trace_msg_send(cmd->id);
-#endif
-	spin_lock_bh(&cmd_mgr->lock);
-
-	if (cmd_mgr->state == RWNX_CMD_MGR_STATE_CRASHED) {
-		printk(KERN_CRIT"cmd queue crashed\n");
-		cmd->result = -EPIPE;
-		spin_unlock_bh(&cmd_mgr->lock);
-		return -EPIPE;
-	}
-
-	#ifndef CONFIG_RWNX_FHOST
-	if (!list_empty(&cmd_mgr->cmds)) {
-		if (cmd_mgr->queue_sz == cmd_mgr->max_queue_sz) {
-			printk(KERN_CRIT"Too many cmds (%d) already queued\n",
-				   cmd_mgr->max_queue_sz);
-			cmd->result = -ENOMEM;
-			spin_unlock_bh(&cmd_mgr->lock);
-			return -ENOMEM;
-		}
-	}
-	#endif
-
-	cmd->flags |= RWNX_CMD_FLAG_WAIT_PUSH;
-	defer_push = true;
-
-	if (cmd->flags & RWNX_CMD_FLAG_REQ_CFM)
-		cmd->flags |= RWNX_CMD_FLAG_WAIT_CFM;
-
-	cmd->tkn    = cmd_mgr->next_tkn++;
-	cmd->result = -EINTR;
-
-	if (!(cmd->flags & RWNX_CMD_FLAG_NONBLOCK))
-		init_completion(&cmd->complete);
-
-	list_add_tail(&cmd->list, &cmd_mgr->cmds);
-	cmd_mgr->queue_sz++;
-	spin_unlock_bh(&cmd_mgr->lock);
-
-	WAKE_CMD_WORK(cmd_mgr);
-	return 0;
+	cmd->result = 0;
+	complete(&cmd->complete);
 }
 
 #if 0
@@ -154,183 +96,108 @@ static int rwnx_exception_event(struct rwnx_cmd_mgr *cmd_mgr)
 }
 #endif
 
-static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
+/* Only the sender (or deferred worker) retires an in-flight slot. */
+static int cmd_mgr_finish(struct rwnx_cmd_mgr *mgr, struct rwnx_cmd *cmd)
 {
-#ifdef AICWF_SDIO_SUPPORT
 	int ret;
-	struct aic_sdio_dev *sdiodev = container_of(cmd_mgr, struct aic_sdio_dev, cmd_mgr);
+
+	spin_lock_bh(&mgr->lock);
+	if (!(cmd->flags & RWNX_CMD_FLAG_DONE)) {
+		cmd->flags |= RWNX_CMD_FLAG_DONE;
+		cmd->result = -ETIMEDOUT;
+		mgr->state = RWNX_CMD_MGR_STATE_CRASHED;
+#ifdef AICWF_SDIO_SUPPORT
+		container_of(mgr, struct aic_sdio_dev, cmd_mgr)->bus_if->state = BUS_HOLD_ST;
 #endif
-#ifdef AICWF_USB_SUPPORT
-	struct aic_usb_dev *usbdev = container_of(cmd_mgr, struct aic_usb_dev, cmd_mgr);
-#endif
-	bool defer_push = false;
-	u8_l empty = 0;
-
-	//RWNX_DBG(RWNX_FN_ENTRY_STR);
-#ifdef CREATE_TRACE_POINTS
-	trace_msg_send(cmd->id);
-#endif
-	if(cmd->e2a_msg != NULL) {
-		do {
-			spin_lock_bh(&cmd_mgr->lock);
-			if(cmd_mgr->state == RWNX_CMD_MGR_STATE_CRASHED) {
-				AICWFDBG(LOGERROR, "cmd queue crashed\n");
-				cmd->result = -EPIPE;
-				spin_unlock_bh(&cmd_mgr->lock);
-				return -EPIPE;
-			}
-			empty = list_empty(&cmd_mgr->cmds);
-			if(!empty) {
-				spin_unlock_bh(&cmd_mgr->lock);
-				if(in_softirq()) {
-					printk("in_softirq:check cmdqueue empty\n");
-					mdelay(10);
-				} else {
-					printk("check cmdqueue empty\n");
-					msleep(50);
-				}
-			}
-		} while(!empty);//wait for cmd queue empty
-	} else {
-		spin_lock_bh(&cmd_mgr->lock);
-		if (cmd_mgr->state == RWNX_CMD_MGR_STATE_CRASHED) {
-			printk(KERN_CRIT"cmd queue crashed\n");
-			cmd->result = -EPIPE;
-			spin_unlock_bh(&cmd_mgr->lock);
-			return -EPIPE;
-		}
+		cmd_dump(cmd);
 	}
-
-	#ifndef CONFIG_RWNX_FHOST
-	if (!list_empty(&cmd_mgr->cmds)) {
-		struct rwnx_cmd *last;
-
-		if (cmd_mgr->queue_sz == cmd_mgr->max_queue_sz) {
-			printk(KERN_CRIT"Too many cmds (%d) already queued\n",
-				   cmd_mgr->max_queue_sz);
-			cmd->result = -ENOMEM;
-			spin_unlock_bh(&cmd_mgr->lock);
-			return -ENOMEM;
-		}
-		last = list_entry(cmd_mgr->cmds.prev, struct rwnx_cmd, list);
-		if (last->flags & (RWNX_CMD_FLAG_WAIT_ACK | RWNX_CMD_FLAG_WAIT_PUSH | RWNX_CMD_FLAG_WAIT_CFM)) {
-#if 0 // queue even NONBLOCK command.
-			if (cmd->flags & RWNX_CMD_FLAG_NONBLOCK) {
-				printk(KERN_CRIT"cmd queue busy\n");
-				cmd->result = -EBUSY;
-				spin_unlock_bh(&cmd_mgr->lock);
-				return -EBUSY;
-			}
-#endif
-			cmd->flags |= RWNX_CMD_FLAG_WAIT_PUSH;
-			defer_push = true;
-		}
-	}
-	#endif
-
-#if 0
-	cmd->flags |= RWNX_CMD_FLAG_WAIT_ACK;
-#endif
-	if (cmd->flags & RWNX_CMD_FLAG_REQ_CFM)
-		cmd->flags |= RWNX_CMD_FLAG_WAIT_CFM;
-
-	cmd->tkn    = cmd_mgr->next_tkn++;
-	cmd->result = -EINTR;
-
-	if (!(cmd->flags & RWNX_CMD_FLAG_NONBLOCK))
-		init_completion(&cmd->complete);
-
-	list_add_tail(&cmd->list, &cmd_mgr->cmds);
-	cmd_mgr->queue_sz++;
-
-	if (cmd->a2e_msg->id == ME_TRAFFIC_IND_REQ
-	#ifdef AICWF_ARP_OFFLOAD
-		|| cmd->a2e_msg->id == MM_SET_ARPOFFLOAD_REQ
-	#endif
-	) {
-		defer_push = true;
-		cmd->flags |= RWNX_CMD_FLAG_WAIT_PUSH;
-		//printk("defer push: tkn=%d\r\n", cmd->tkn);
-	}
-
-	//spin_unlock_bh(&cmd_mgr->lock);
-	if (!defer_push) {
-		spin_unlock_bh(&cmd_mgr->lock);
-		//printk("queue:id=%x, param_len=%u\n",cmd->a2e_msg->id, cmd->a2e_msg->param_len);
-		#ifdef AICWF_SDIO_SUPPORT
-		aicwf_set_cmd_tx((void *)(sdiodev), cmd->a2e_msg, sizeof(struct lmac_msg) + cmd->a2e_msg->param_len);
-		#else
-		aicwf_set_cmd_tx((void *)(usbdev), cmd->a2e_msg, sizeof(struct lmac_msg) + cmd->a2e_msg->param_len);
-		#endif
-		//rwnx_ipc_msg_push(rwnx_hw, cmd, RWNX_CMD_A2EMSG_LEN(cmd->a2e_msg));
-
-		kfree(cmd->a2e_msg);
-	} else {
-        if(cmd_mgr->queue_sz <= 1) {
-			spin_unlock_bh(&cmd_mgr->lock);
-			WAKE_CMD_WORK(cmd_mgr);
-		} else {
-			spin_unlock_bh(&cmd_mgr->lock);
-		}
-		return 0;
-	}
-
-	if (!(cmd->flags & RWNX_CMD_FLAG_NONBLOCK)) {
-		#ifdef CONFIG_RWNX_FHOST
-		if (wait_for_completion_killable(&cmd->complete)) {
-			cmd->result = -EINTR;
-			spin_lock_bh(&cmd_mgr->lock);
-			cmd_complete(cmd_mgr, cmd);
-			spin_unlock_bh(&cmd_mgr->lock);
-			/* TODO: kill the cmd at fw level */
-		}
-		#else
-		unsigned long tout = msecs_to_jiffies(RWNX_80211_CMD_TIMEOUT_MS * cmd_mgr->queue_sz);
-		if (!wait_for_completion_timeout(&cmd->complete, tout)) {
-			printk(KERN_CRIT"cmd timed-out\n");
-			#ifdef AICWF_SDIO_SUPPORT
-			ret = aicwf_sdio_writeb(sdiodev, sdiodev->sdio_reg.wakeup_reg, 2);
-			if (ret < 0) {
-				sdio_err("reg:%d write failed!\n", sdiodev->sdio_reg.wakeup_reg);
-			}
-		#endif
-			cmd_dump(cmd);
-			spin_lock_bh(&cmd_mgr->lock);
-			cmd_mgr->state = RWNX_CMD_MGR_STATE_CRASHED;
-			sdiodev->bus_if->state = BUS_HOLD_ST;
-			if (!(cmd->flags & RWNX_CMD_FLAG_DONE)) {
-				cmd->result = -ETIMEDOUT;
-				cmd_complete(cmd_mgr, cmd);
-				list_del(&cmd->list);
-				cmd_mgr->queue_sz--;
-				rwnx_cmd_free(cmd);//kfree(cmd);
-			}
-			spin_unlock_bh(&cmd_mgr->lock);
-			#if 0
-			aic8800_start_system_reset_flow(sdiodev);
-			#else
-			rwnx_exception_event(cmd_mgr);
-			#endif
-		} else {
-			spin_lock_bh(&cmd_mgr->lock);
-			list_del(&cmd->list);
-			cmd_mgr->queue_sz--;
-			spin_unlock_bh(&cmd_mgr->lock);
-			rwnx_cmd_free(cmd);//kfree(cmd);
-			if (!list_empty(&cmd_mgr->cmds))
-				WAKE_CMD_WORK(cmd_mgr);
-		}
-		#endif
-	} else {
-		cmd->result = 0;
-	}
-
-	return 0;
+	ret = cmd->result;
+	list_del_init(&cmd->list);
+	mgr->queue_sz--;
+	rwnx_cmd_free(cmd);
+	if (!list_empty(&mgr->cmds) && mgr->state == RWNX_CMD_MGR_STATE_INITED)
+		WAKE_CMD_WORK(mgr);
+	spin_unlock_bh(&mgr->lock);
+	return ret;
 }
 
-/**
- *
- */
+static int cmd_mgr_send(struct rwnx_cmd_mgr *mgr, struct rwnx_cmd *cmd)
+{
+#ifdef AICWF_SDIO_SUPPORT
+	struct aic_sdio_dev *dev = container_of(mgr, struct aic_sdio_dev, cmd_mgr);
+#else
+	struct aic_usb_dev *dev = container_of(mgr, struct aic_usb_dev, cmd_mgr);
+#endif
+	int ret;
+
+	aicwf_set_cmd_tx(dev, cmd->a2e_msg, RWNX_CMD_A2EMSG_LEN(cmd->a2e_msg));
+	kfree(cmd->a2e_msg);
+	wait_for_completion_timeout(&cmd->complete, msecs_to_jiffies(RWNX_80211_CMD_TIMEOUT_MS));
+	ret = cmd_mgr_finish(mgr, cmd);
+	if (ret == -ETIMEDOUT) {
+		mgr->drain(mgr);
+		rwnx_exception_event(mgr);
+	}
+	return ret;
+}
+
+static int cmd_mgr_submit(struct rwnx_cmd_mgr *mgr, struct rwnx_cmd *cmd, bool defer)
+{
+	int ret;
+
+	for (;;) {
+		spin_lock_bh(&mgr->lock);
+		if (mgr->state != RWNX_CMD_MGR_STATE_INITED) {
+			ret = mgr->state == RWNX_CMD_MGR_STATE_CRASHED ? -EPIPE : -ESHUTDOWN;
+			goto reject;
+		}
+		if (!cmd->e2a_msg || list_empty(&mgr->cmds))
+			break;
+		spin_unlock_bh(&mgr->lock);
+		if (in_softirq())
+			mdelay(10);
+		else
+			msleep(50);
+	}
+	if (mgr->queue_sz >= mgr->max_queue_sz) {
+		ret = -ENOMEM;
+		goto reject;
+	}
+	/* A caller-owned reply must never outlive the synchronous call. */
+	defer = !cmd->e2a_msg && (defer || !list_empty(&mgr->cmds) ||
+				  cmd->id == ME_TRAFFIC_IND_REQ
+#ifdef AICWF_ARP_OFFLOAD
+				  || cmd->id == MM_SET_ARPOFFLOAD_REQ
+#endif
+				  );
+	cmd->flags |= defer ? RWNX_CMD_FLAG_WAIT_PUSH : RWNX_CMD_FLAG_WAIT_CFM;
+	cmd->tkn = mgr->next_tkn++;
+	cmd->result = -EINTR;
+	init_completion(&cmd->complete);
+	list_add_tail(&cmd->list, &mgr->cmds);
+	mgr->queue_sz++;
+	if (defer)
+		WAKE_CMD_WORK(mgr);
+	spin_unlock_bh(&mgr->lock);
+	return defer ? 0 : cmd_mgr_send(mgr, cmd);
+
+reject:
+	kfree(cmd->a2e_msg);
+	rwnx_cmd_free(cmd);
+	spin_unlock_bh(&mgr->lock);
+	return ret;
+}
+
+static int cmd_mgr_queue(struct rwnx_cmd_mgr *mgr, struct rwnx_cmd *cmd)
+{
+	return cmd_mgr_submit(mgr, cmd, false);
+}
+
+int cmd_mgr_queue_force_defer(struct rwnx_cmd_mgr *mgr, struct rwnx_cmd *cmd)
+{
+	return cmd_mgr_submit(mgr, cmd, true);
+}
+
 static int cmd_mgr_llind(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 {
 	struct rwnx_cmd *cur, *acked = NULL, *next = NULL;
@@ -369,102 +236,31 @@ static int cmd_mgr_llind(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 		kfree(next->a2e_msg);
 	#endif
 	}
-	spin_unlock(&cmd_mgr->lock);
+	spin_unlock_bh(&cmd_mgr->lock);
 
 	return 0;
 }
 
 void cmd_mgr_task_process(struct work_struct *work)
 {
-	struct rwnx_cmd_mgr *cmd_mgr = container_of(work, struct rwnx_cmd_mgr, cmdWork);
-	struct rwnx_cmd *cur, *next = NULL;
-	unsigned long tout;
+	struct rwnx_cmd_mgr *mgr = container_of(work, struct rwnx_cmd_mgr, cmdWork);
+	struct rwnx_cmd *cmd;
 
-	RWNX_DBG(RWNX_FN_ENTRY_STR);
-
-	while (1) {
-		next = NULL;
-		spin_lock_bh(&cmd_mgr->lock);
-
-		list_for_each_entry(cur, &cmd_mgr->cmds, list) {
-			if (cur->flags & RWNX_CMD_FLAG_WAIT_PUSH) { //just judge the first
-					next = cur;
-			}
-			break;
+	for (;;) {
+		spin_lock_bh(&mgr->lock);
+		cmd = list_first_entry_or_null(&mgr->cmds, struct rwnx_cmd, list);
+		if (!cmd || !(cmd->flags & RWNX_CMD_FLAG_WAIT_PUSH) ||
+		    mgr->state != RWNX_CMD_MGR_STATE_INITED) {
+			spin_unlock_bh(&mgr->lock);
+			return;
 		}
-		spin_unlock_bh(&cmd_mgr->lock);
-
-		if (next == NULL)
-			break;
-
-		if (next) {
-#ifdef AICWF_SDIO_SUPPORT
-			struct aic_sdio_dev *sdiodev = container_of(cmd_mgr, struct aic_sdio_dev, cmd_mgr);
-#endif
-#ifdef AICWF_USB_SUPPORT
-			struct aic_usb_dev *usbdev = container_of(cmd_mgr, struct aic_usb_dev, cmd_mgr);
-#endif
-			next->flags &= ~RWNX_CMD_FLAG_WAIT_PUSH;
-
-			//printk("cmd_process, cmd->id=%d, tkn=%d\r\n",next->reqid, next->tkn);
-			//rwnx_ipc_msg_push(rwnx_hw, next, RWNX_CMD_A2EMSG_LEN(next->a2e_msg));
-#ifdef CONFIG_AIC_POWER_RESET
-#if 0
-			if (sdiodev->bus_if->state != BUS_UP_ST) {
-				spin_lock_bh(&cmd_mgr->lock);
-				list_del(&next->list);
-				cmd_mgr->queue_sz--;
-				spin_unlock_bh(&cmd_mgr->lock);
-				cmd_dump(next);
-				kfree(next);
-				break;
-			}
-#endif
-#endif
-#ifdef AICWF_SDIO_SUPPORT
-			aicwf_set_cmd_tx((void *)(sdiodev), next->a2e_msg, sizeof(struct lmac_msg) + next->a2e_msg->param_len);
-#else
-			aicwf_set_cmd_tx((void *)(usbdev), next->a2e_msg, sizeof(struct lmac_msg) + next->a2e_msg->param_len);
-#endif
-			kfree(next->a2e_msg);
-
-			tout = msecs_to_jiffies(RWNX_80211_CMD_TIMEOUT_MS * cmd_mgr->queue_sz);
-			if (!wait_for_completion_timeout(&next->complete, tout)) {
-				printk(KERN_CRIT"cmd timed-out\n");
-#ifdef AICWF_SDIO_SUPPORT
-				if (aicwf_sdio_writeb(sdiodev, sdiodev->sdio_reg.wakeup_reg, 2) < 0) {
-					sdio_err("reg:%d write failed!\n", sdiodev->sdio_reg.wakeup_reg);
-				}
-#endif
-				cmd_dump(next);
-				spin_lock_bh(&cmd_mgr->lock);
-				cmd_mgr->state = RWNX_CMD_MGR_STATE_CRASHED;
-				sdiodev->bus_if->state = BUS_HOLD_ST;
-				if (!(next->flags & RWNX_CMD_FLAG_DONE)) {
-					next->result = -ETIMEDOUT;
-					cmd_complete(cmd_mgr, next);
-					list_del(&next->list);
-					cmd_mgr->queue_sz--;
-					rwnx_cmd_free(next);//kfree(next);
-				}
-				spin_unlock_bh(&cmd_mgr->lock);
-				#if 0
-				aic8800_start_system_reset_flow(sdiodev);
-				#else
-				rwnx_exception_event(cmd_mgr);
-				#endif
-			} else {
-				spin_lock_bh(&cmd_mgr->lock);
-				list_del(&next->list);
-				cmd_mgr->queue_sz--;
-				spin_unlock_bh(&cmd_mgr->lock);
-				rwnx_cmd_free(next);//kfree(next);
-			}
-		}
+		cmd->flags &= ~RWNX_CMD_FLAG_WAIT_PUSH;
+		cmd->flags |= RWNX_CMD_FLAG_WAIT_CFM;
+		spin_unlock_bh(&mgr->lock);
+		if (cmd_mgr_send(mgr, cmd))
+			return;
 	}
-
 }
-
 
 static int cmd_mgr_run_callback(struct rwnx_hw *rwnx_hw, struct rwnx_cmd *cmd,
 								struct rwnx_cmd_e2amsg *msg, msg_cb_fct cb)
@@ -487,7 +283,7 @@ static int cmd_mgr_run_callback(struct rwnx_hw *rwnx_hw, struct rwnx_cmd *cmd,
 
  */
 static int cmd_mgr_msgind(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd_e2amsg *msg,
-						  msg_cb_fct cb)
+			  size_t pkt_len, msg_cb_fct cb)
 {
 #ifdef AICWF_SDIO_SUPPORT
 	struct aic_sdio_dev *sdiodev = container_of(cmd_mgr, struct aic_sdio_dev, cmd_mgr);
@@ -499,6 +295,10 @@ static int cmd_mgr_msgind(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd_e2amsg *
 #endif
 	struct rwnx_cmd *cmd, *pos;
 	bool found = false;
+	int ret = 0;
+
+	if (!rwnx_msg_fits(msg, pkt_len))
+		return -EPROTO;
 
 	// RWNX_DBG(RWNX_FN_ENTRY_STR);
 #ifdef CREATE_TRACE_POINTS
@@ -507,24 +307,33 @@ static int cmd_mgr_msgind(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd_e2amsg *
 	//printk("cmd->id=%x\n", msg->id);
 	spin_lock_bh(&cmd_mgr->lock);
 	list_for_each_entry_safe(cmd, pos, &cmd_mgr->cmds, list) {
-		if (cmd->reqid == msg->id &&
+		if (!(cmd->flags & RWNX_CMD_FLAG_DONE) && cmd->reqid == msg->id &&
 			(cmd->flags & RWNX_CMD_FLAG_WAIT_CFM)) {
 
 			if (!cmd_mgr_run_callback(rwnx_hw, cmd, msg, cb)) {
 				found = true;
 				cmd->flags &= ~RWNX_CMD_FLAG_WAIT_CFM;
 
-				if (WARN((msg->param_len > RWNX_CMD_E2AMSG_LEN_MAX),
-						 "Unexpect E2A msg len %d > %d\n", msg->param_len,
-						 RWNX_CMD_E2AMSG_LEN_MAX)) {
-					msg->param_len = RWNX_CMD_E2AMSG_LEN_MAX;
+				if (cmd->e2a_msg) {
+#ifdef AICWF_SDIO_SUPPORT
+					if (msg->id == MM_SET_RF_CALIB_CFM &&
+					    sdiodev->chipid == PRODUCT_ID_AIC8800D80X2) {
+						struct rwnx_d80x2_reply *reply = (void *)cmd->e2a_msg;
+
+						rwnx_copy_rf_reply(reply, msg->param, msg->param_len);
+						if (!reply->received)
+							ret = -EPROTO;
+					} else if (msg->id == MM_SET_RF_CALIB_CFM &&
+						   msg->param_len != sizeof(struct mm_set_rf_calib_cfm)) {
+						ret = -EPROTO;
+					} else
+#endif
+						memcpy(cmd->e2a_msg, msg->param, msg->param_len);
 				}
-
-				if (cmd->e2a_msg && msg->param_len)
-					memcpy(cmd->e2a_msg, &msg->param, msg->param_len);
-
-				if (RWNX_CMD_WAIT_COMPLETE(cmd->flags))
+				if (RWNX_CMD_WAIT_COMPLETE(cmd->flags)) {
 					cmd_complete(cmd_mgr, cmd);
+					cmd->result = ret;
+				}
 
 				break;
 			}
@@ -535,7 +344,7 @@ static int cmd_mgr_msgind(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd_e2amsg *
 	if (!found)
 		cmd_mgr_run_callback(rwnx_hw, NULL, msg, cb);
 
-	return 0;
+	return ret;
 }
 
 /**
@@ -563,11 +372,16 @@ static void cmd_mgr_drain(struct rwnx_cmd_mgr *cmd_mgr)
 
 	spin_lock_bh(&cmd_mgr->lock);
 	list_for_each_entry_safe(cur, nxt, &cmd_mgr->cmds, list) {
-		list_del(&cur->list);
-		cmd_mgr->queue_sz--;
-		rwnx_cmd_free(cur);//kfree(cmd);
-		if (!(cur->flags & RWNX_CMD_FLAG_NONBLOCK))
-			cmd_complete(cmd_mgr, cur);
+		if (cur->flags & RWNX_CMD_FLAG_WAIT_PUSH) {
+			list_del_init(&cur->list);
+			cmd_mgr->queue_sz--;
+			kfree(cur->a2e_msg);
+			rwnx_cmd_free(cur);
+		} else if (!(cur->flags & RWNX_CMD_FLAG_DONE)) {
+			cur->flags |= RWNX_CMD_FLAG_DONE;
+			cur->result = -ESHUTDOWN;
+			complete(&cur->complete);
+		}
 	}
 	spin_unlock_bh(&cmd_mgr->lock);
 }
@@ -577,6 +391,7 @@ void rwnx_cmd_mgr_init(struct rwnx_cmd_mgr *cmd_mgr)
 	RWNX_DBG(RWNX_FN_ENTRY_STR);
 
 	INIT_LIST_HEAD(&cmd_mgr->cmds);
+	init_waitqueue_head(&cmd_mgr->idle);
 	cmd_mgr->state = RWNX_CMD_MGR_STATE_INITED;
 	spin_lock_init(&cmd_mgr->lock);
 	cmd_mgr->max_queue_sz = RWNX_CMD_MAX_QUEUED;
@@ -594,14 +409,25 @@ void rwnx_cmd_mgr_init(struct rwnx_cmd_mgr *cmd_mgr)
 	}
 }
 
-void rwnx_cmd_mgr_deinit(struct rwnx_cmd_mgr *cmd_mgr)
+void rwnx_cmd_mgr_stop(struct rwnx_cmd_mgr *mgr)
 {
-	cmd_mgr->print(cmd_mgr);
-	cmd_mgr->drain(cmd_mgr);
-	cmd_mgr->print(cmd_mgr);
-	flush_workqueue(cmd_mgr->cmd_wq);
-	destroy_workqueue(cmd_mgr->cmd_wq);
-	memset(cmd_mgr, 0, sizeof(*cmd_mgr));
+	spin_lock_bh(&mgr->lock);
+	mgr->state = RWNX_CMD_MGR_STATE_DEINIT;
+	spin_unlock_bh(&mgr->lock);
+	mgr->drain(mgr);
+	cancel_work_sync(&mgr->cmdWork);
+	wait_event(mgr->idle, !READ_ONCE(mgr->users));
+	/* Pair with the final sender's wakeup before releasing the manager. */
+	spin_lock_bh(&mgr->lock);
+	spin_unlock_bh(&mgr->lock);
+}
+
+void rwnx_cmd_mgr_deinit(struct rwnx_cmd_mgr *mgr)
+{
+	if (mgr->state != RWNX_CMD_MGR_STATE_DEINIT)
+		rwnx_cmd_mgr_stop(mgr);
+	destroy_workqueue(mgr->cmd_wq);
+	mgr->cmd_wq = NULL;
 }
 
 void aicwf_set_cmd_tx(void *dev, struct lmac_msg *msg, uint len)

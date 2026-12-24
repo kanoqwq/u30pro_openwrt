@@ -6,6 +6,7 @@
  * Copyright (C) AICSemi 2018-2020
  */
 #include <linux/interrupt.h>
+#include <linux/mutex.h>
 #include <linux/completion.h>
 #include <linux/mmc/sdio.h>
 #include <linux/mmc/sdio_ids.h>
@@ -65,13 +66,18 @@ static int aicbsp_platform_power_on(void);
 static void aicbsp_platform_power_off(void);
 
 #ifdef CONFIG_AIC_POWER_RESET
-static void do_bsp_sdio_recovery(void);
+static int do_bsp_sdio_recovery(void);
 static bool bsp_sdio_ready = false;
 #endif
 
 
 struct aic_sdio_dev *aicbsp_sdiodev = NULL;
 static struct semaphore *aicbsp_notify_semaphore;
+static bool bsp_registered;
+static int bsp_probe_error;
+#ifdef CONFIG_POWER_ZTE
+static void aicbsp_free_gpios(void);
+#endif
 extern struct semaphore aicbsp_probe_semaphore;
 
 static const struct sdio_device_id aicbsp_sdmmc_ids[];
@@ -94,9 +100,9 @@ module_param_string(saved_sdk_ver, saved_sdk_ver,64, 0660);
 #endif
 
 extern int testmode;
-int gpio_ldo;
-int gpio_dcdc;
-int gpio_power_en;
+static int gpio_ldo = -1;
+static int gpio_dcdc = -1;
+static int gpio_power_en = -1;
 
 
 #define SDIO_DEVICE_ID_AIC8801_FUNC2	0x0146
@@ -157,6 +163,7 @@ static void aicbsp_unreg_sdio_notify(void)
 {
 	mdelay(15);
 	sdio_unregister_driver(&aicbsp_dummy_sdmmc_driver);
+	aicbsp_notify_semaphore = NULL;
 }
 
 static const char *aicbsp_subsys_name(int subsys)
@@ -201,6 +208,7 @@ int aicbsp_set_subsys(int subsys, int state)
 	int cur_power_map;
 	int pre_power_state;
 	int cur_power_state;
+	int ret;
 
 	mutex_lock(&aicbsp_power_lock);
 	aicbsp_load_fw_in_fdrv = false;
@@ -219,10 +227,12 @@ int aicbsp_set_subsys(int subsys, int state)
 		sdio_dbg("%s, power state change to %d dure to %s\n", __func__, cur_power_state, aicbsp_subsys_name(subsys));
 		if (cur_power_state) {
 #ifdef CONFIG_AIC_POWER_RESET
-			if (bsp_sdio_ready == false) { 
-				if (aicbsp_platform_power_on() < 0)
+			if (!bsp_sdio_ready) {
+				ret = aicbsp_platform_power_on();
+				if (ret < 0)
 					goto err0;
-				if (aicbsp_sdio_init())
+				ret = aicbsp_sdio_init();
+				if (ret)
 					goto err1;
 			} else {
 #ifdef CONFIG_POWER_ZTE
@@ -233,18 +243,20 @@ int aicbsp_set_subsys(int subsys, int state)
 				aic_pwrkey_ctrl(1);
 				mdelay(200);
 #endif
-				do_bsp_sdio_recovery();
+				ret = do_bsp_sdio_recovery();
+				if (ret)
+					goto err1;
 			}
 #else
-			if (aicbsp_platform_power_on() < 0)
+			if ((ret = aicbsp_platform_power_on()) < 0)
 				goto err0;
-			if (aicbsp_sdio_init())
+			if ((ret = aicbsp_sdio_init()))
 				goto err1;
 #endif
-			if (aicbsp_driver_fw_init(aicbsp_sdiodev))
+			ret = aicbsp_driver_fw_init(aicbsp_sdiodev);
+			if (ret)
 				goto err1;
 #ifndef CONFIG_FDRV_NO_REG_SDIO
-			//aicbsp_sdio_release(aicbsp_sdiodev);
 			aicbsp_sdiodev->bus_if->state = BUS_HOLD_ST;
 			printk("aicbsp_sdiodev->bus_if->state %d\n",aicbsp_sdiodev->bus_if->state);
 #endif
@@ -306,18 +318,16 @@ int aicbsp_set_subsys(int subsys, int state)
 
 	return cur_power_state;
 
-#if 0
-err2:
-	aicbsp_sdio_release(aicbsp_sdiodev);
-	aicbsp_sdio_exit();
-#endif
 err1:
+	aicbsp_sdio_exit();
 	aicbsp_platform_power_off();
-
 err0:
+#ifdef CONFIG_POWER_ZTE
+	aicbsp_free_gpios();
+#endif
 	sdio_dbg("%s, fail to set %s power state to %d\n", __func__, aicbsp_subsys_name(subsys), state);
 	mutex_unlock(&aicbsp_power_lock);
-	return -1;
+	return ret;
 }
 EXPORT_SYMBOL_GPL(aicbsp_set_subsys);
 #ifdef CONFIG_AIC_POWER_RESET
@@ -331,13 +341,15 @@ bool aicbsp_get_load_fw_in_fdrv(void){
 
 EXPORT_SYMBOL_GPL(aicbsp_get_load_fw_in_fdrv);
 #ifdef CONFIG_PLATFORM_ZTE
-int wifi_wk_host_gpio = 646;
+static int wifi_wk_host_gpio = -1;
 
 #endif
 
 #ifdef CONFIG_GPIO_WAKEUP
 static int wakeup_enable;
-static u32 hostwake_irq_num;
+static int hostwake_irq_num;
+static DEFINE_MUTEX(hostwake_lock);
+static struct aic_sdio_dev *hostwake_owner;
 #endif//CONFIG_GPIO_WAKEUP
 
 #ifdef CONFIG_GPIO_WAKEUP
@@ -348,31 +360,23 @@ void rwnx_set_wifi_suspend(char onoff);
 extern int oob_ok;
 static irqreturn_t rwnx_hostwake_irq_handler(int irq, void *para)
 {
+	struct aic_sdio_dev *sdiodev = para;
 	static int wake_cnt;
 	wake_cnt++;
 
-#if 0
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 14, 0)
-	rwnx_wakeup_lock_timeout(g_rwnx_plat->sdiodev->rwnx_hw->ws_rx, 1000);
-#else
-#ifdef ANDROID_PLATFORM
-	wake_lock_timeout(&irq_wakelock, HZ);
-#endif //ANDROID_PLATFORM
-#endif
-#endif
 	AICWFDBG(LOGIRQ, "%s(%d): wake_irq_cnt = %d\n", __func__, __LINE__, wake_cnt);
 #ifdef CONFIG_OOB_DEBUG
 	printk("hw i\n");
 #endif
 #ifdef CONFIG_OOB
 #if 0//old oob feature
-    complete(&aicbsp_sdiodev->bus_if->busrx_trgg);
+    complete(&sdiodev->bus_if->busrx_trgg);
 #else//new oob feature
-    if(aicbsp_sdiodev->oob_enable){
+    if(sdiodev->oob_enable){
 	#ifdef CONFIG_OOB_DEBUG
 		printk("hw i1\n");
 	#endif
-        complete(&aicbsp_sdiodev->bus_if->busirq_trgg);
+        complete(&sdiodev->bus_if->busirq_trgg);
     }
 #endif//old oob feature
 #endif
@@ -382,13 +386,19 @@ static irqreturn_t rwnx_hostwake_irq_handler(int irq, void *para)
 #endif//CONFIG_GPIO_WAKEUP
 
 
-static int rwnx_register_hostwake_irq(struct device *dev)
+static int rwnx_register_hostwake_irq(struct aic_sdio_dev *sdiodev)
 {
-	int ret = 0;//-1;
+	int ret = 0;
 #ifdef CONFIG_GPIO_WAKEUP
+	struct device *dev = sdiodev->dev;
 	unsigned long flag_edge;
 	//struct aicbsp_feature_t aicwf_feature;
 	int irq_flags;
+
+	/* Close and SDIO removal can both release the same interrupt. */
+	guard(mutex)(&hostwake_lock);
+	if (hostwake_owner)
+		return hostwake_owner == sdiodev ? 0 : -EBUSY;
 
 //TODO hostwake_irq_num hostwake_irq_num and wakeup_enable
 #ifndef CONFIG_IRQ_FALL
@@ -440,6 +450,8 @@ static int rwnx_register_hostwake_irq(struct device *dev)
 
 
 
+	if (wakeup_enable && hostwake_irq_num <= 0)
+		return hostwake_irq_num ?: -EINVAL;
 	if (wakeup_enable) {
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 14, 0)
 		//ws = wakeup_source_register(dev, "wifisleep");
@@ -465,7 +477,8 @@ static int rwnx_register_hostwake_irq(struct device *dev)
 			goto fail1;
 		}
 
-		ret = request_irq(hostwake_irq_num, rwnx_hostwake_irq_handler, flag_edge, "rwnx_hostwake_irq", NULL);
+		ret = request_irq(hostwake_irq_num, rwnx_hostwake_irq_handler, flag_edge | IRQF_NO_AUTOEN,
+				  "rwnx_hostwake_irq", sdiodev);
 
 		if (ret < 0) {
 			pr_err("%s(%d): request_irq fail! ret = %d\n", __func__, __LINE__, ret);
@@ -477,18 +490,27 @@ static int rwnx_register_hostwake_irq(struct device *dev)
 
 		if (ret < 0) {
 			pr_err("ASR_AIC: %s(%d): request_irq mfp edge fail! ret = %d\n", __func__, __LINE__, ret);
+			free_irq(hostwake_irq_num, sdiodev);
 			goto fail2;
 		}
 #endif
 	}
-	//disable_irq(hostwake_irq_num);
-	rwnx_disable_hostwake_irq();
+	if (!wakeup_enable)
+		return 0;
+	ret = enable_irq_wake(hostwake_irq_num);
+	if (ret) {
+#ifdef CONFIG_PLATFORM_ASR_DOVE
+		remove_mfp_edge_wakeup(wifi_wk_host_gpio);
+#endif
+		free_irq(hostwake_irq_num, sdiodev);
+		goto fail2;
+	}
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 2, 0)
 	dev_pm_clear_wake_irq(dev);
 #endif
-	rwnx_enable_hostwake_irq();
-	AICWFDBG(LOGINFO, "%s(%d)\n", __func__, __LINE__);
-	return ret;
+	hostwake_owner = sdiodev;
+	enable_irq(hostwake_irq_num);
+	return 0;
 
 fail2:
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 2, 0)
@@ -513,7 +535,11 @@ fail1:
 int rwnx_unregister_hostwake_irq(struct device *dev)
 {
 #ifdef CONFIG_GPIO_WAKEUP
-	rwnx_disable_hostwake_irq();
+	guard(mutex)(&hostwake_lock);
+	if (!hostwake_owner || hostwake_owner->dev != dev)
+		return 0;
+	disable_irq_wake(hostwake_irq_num);
+	free_irq(hostwake_irq_num, hostwake_owner);
 	if (wakeup_enable) {
 		device_init_wakeup(dev, false);
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 2, 0)
@@ -536,35 +562,11 @@ int rwnx_unregister_hostwake_irq(struct device *dev)
 #ifdef CONFIG_PLATFORM_ASR_DOVE
 	remove_mfp_edge_wakeup(wifi_wk_host_gpio);
 #endif
-	free_irq(hostwake_irq_num, NULL);
+	hostwake_owner = NULL;
 #endif//CONFIG_GPIO_WAKEUP
 	AICWFDBG(LOGINFO, "%s(%d)\n", __func__, __LINE__);
 	return 0;
 }
-
-#ifdef CONFIG_GPIO_WAKEUP
-int rwnx_enable_hostwake_irq(void)
-{
-#ifdef CONFIG_GPIO_WAKEUP
-	enable_irq(hostwake_irq_num);
-	enable_irq_wake(hostwake_irq_num);
-#endif//CONFIG_GPIO_WAKEUP
-	AICWFDBG(LOGINFO, "%s(%d)\n", __func__, __LINE__);
-	return 0;
-}
-
-int rwnx_disable_hostwake_irq(void)
-{
-	AICWFDBG(LOGINFO, "%s(%d)\n", __func__, __LINE__);
-#ifdef CONFIG_GPIO_WAKEUP
-	disable_irq_nosync(hostwake_irq_num);
-	//disable_irq_wake(hostwake_irq_num);
-	//disable_irq(hostwake_irq_num);
-#endif//CONFIG_GPIO_WAKEUP
-	return 0;
-}
-#endif
-
 
 static int aicwf_sdio_chipmatch(struct aic_sdio_dev *sdio_dev, uint16_t vid, uint16_t did){
 
@@ -631,7 +633,6 @@ static int aicbsp_sdio_probe(struct sdio_func *func,
 	}
 
 	host = func->card->host;
-	host->caps |= MMC_CAP_NONREMOVABLE;
 
 	func = func->card->sdio_func[1 - 1]; //replace 2 with 1
 
@@ -640,7 +641,8 @@ static int aicbsp_sdio_probe(struct sdio_func *func,
 	bus_if = kzalloc(sizeof(struct aicwf_bus), GFP_KERNEL);
 	if (!bus_if) {
 		sdio_err("alloc bus fail\n");
-		return -ENOMEM;
+		err = -ENOMEM;
+		goto notify;
 	}
 
 
@@ -648,11 +650,14 @@ static int aicbsp_sdio_probe(struct sdio_func *func,
 	if (!sdiodev) {
 		sdio_err("alloc sdiodev fail\n");
 		kfree(bus_if);
-		return -ENOMEM;
+		err = -ENOMEM;
+		goto notify;
 	}
     aicbsp_sdiodev = sdiodev;
 
 	err = aicwf_sdio_chipmatch(sdiodev, func->vendor, func->device);
+	if (err)
+		goto free_dev;
 
 #ifdef CONFIG_OOB
 		if(sdiodev->chipid == PRODUCT_ID_AIC8801){
@@ -676,7 +681,9 @@ static int aicbsp_sdio_probe(struct sdio_func *func,
 		dev_set_drvdata(&sdiodev->func_msg->dev, bus_if);
 		printk("the device is PRODUCT_ID_AIC8800DC \n");
 	}
-	dev_set_drvdata(&func->dev, bus_if);
+	/* The BSP binds function 2. Never replace a live fdrv on function 1. */
+	if (!dev_get_drvdata(&func->dev))
+		dev_set_drvdata(&func->dev, bus_if);
 	sdiodev->dev = &func->dev;
 
     if (sdiodev->chipid != PRODUCT_ID_AIC8800D80 && sdiodev->chipid != PRODUCT_ID_AIC8800D80X2) {
@@ -689,27 +696,36 @@ static int aicbsp_sdio_probe(struct sdio_func *func,
 		goto fail;
 	}
 
-	if (aicwf_sdio_bus_init(sdiodev) == NULL) {
-		sdio_err("sdio bus init err\r\n");
+	err = aicbsp_platform_init(sdiodev);
+	if (err)
+		goto fail;
+	err = aicwf_sdio_bus_init(sdiodev);
+	if (err)
+		goto fail;
+	err = rwnx_register_hostwake_irq(sdiodev);
+	if (err) {
+		aicwf_sdio_release(sdiodev);
 		goto fail;
 	}
-
-	aicbsp_platform_init(sdiodev);
-	err = rwnx_register_hostwake_irq(sdiodev->dev);
-	if (err != 0)
-		return err;
+	host->caps |= MMC_CAP_NONREMOVABLE;
 #ifdef CONFIG_AIC_POWER_RESET
 	bsp_sdio_ready = true;
 #endif
 
-	up(&aicbsp_probe_semaphore);
-
-	return 0;
+	goto notify;
 fail:
 	aicwf_sdio_func_deinit(sdiodev);
-	dev_set_drvdata(&func->dev, NULL);
+	if (dev_get_drvdata(&func->dev) == bus_if)
+		dev_set_drvdata(&func->dev, NULL);
+	if (sdiodev->func_msg)
+		dev_set_drvdata(&sdiodev->func_msg->dev, NULL);
+free_dev:
+	aicbsp_sdiodev = NULL;
 	kfree(sdiodev);
 	kfree(bus_if);
+notify:
+	bsp_probe_error = err;
+	up(&aicbsp_probe_semaphore);
 	return err;
 }
 
@@ -746,14 +762,20 @@ static void aicbsp_sdio_remove(struct sdio_func *func)
 		goto done;
 	}
 
+	rwnx_unregister_hostwake_irq(sdiodev->dev);
 	aicwf_sdio_release(sdiodev);
 	aicwf_sdio_func_deinit(sdiodev);
-	rwnx_unregister_hostwake_irq(sdiodev->dev);
 	
-	dev_set_drvdata(&sdiodev->func->dev, NULL);
+	if (dev_get_drvdata(sdiodev->dev) == bus_if)
+		dev_set_drvdata(sdiodev->dev, NULL);
+	if (sdiodev->func_msg)
+		dev_set_drvdata(&sdiodev->func_msg->dev, NULL);
 	kfree(sdiodev);
 
 done:
+#ifdef CONFIG_AIC_POWER_RESET
+	bsp_sdio_ready = false;
+#endif
 	if (bus_if)
 		kfree(bus_if);
 	aicbsp_sdiodev = NULL;
@@ -859,6 +881,7 @@ struct mmc_host *get_host_mmc(void ){
 	
 	//step2
 	sdio_node = of_parse_phandle(np,"sdhci-name",0);
+	of_node_put(np);
 	if(sdio_node == NULL){
 		printk("get sdhci-name failed");
 		return NULL;
@@ -867,6 +890,7 @@ struct mmc_host *get_host_mmc(void ){
 
 	//step3
 	pdev = of_find_device_by_node(sdio_node);
+	of_node_put(sdio_node);
 	if(pdev == NULL) {
 		printk("fail to find platform device by node");
 		return NULL;
@@ -877,41 +901,56 @@ struct mmc_host *get_host_mmc(void ){
 	drv_data = platform_get_drvdata(pdev);
 
 	if(drv_data == NULL){
+		put_device(&pdev->dev);
 		printk("get platform drvdata fail");
 		return NULL;
 	}
 	sdio_dev_host = drv_data;
 	//printk("Got driver data successfully index: %d",sdio_dev_host->index);
  	printk("host_mmc: %p, parent: %p, pdev->dev %p\n",sdio_dev_host,sdio_dev_host->parent,&pdev->dev);	
-	if(sdio_dev_host->parent == &pdev->dev)
-		return sdio_dev_host;
-	else
-		return container_of(drv_data,struct mmc_host, private);
-
+	if (sdio_dev_host->parent != &pdev->dev)
+		sdio_dev_host = container_of(drv_data, struct mmc_host, private);
+	put_device(&pdev->dev);
+	return sdio_dev_host;
 }
 
-static int gpio_request_and_config(int gpio, const char *label)
+static int aicbsp_get_gpio(struct device_node *np, const char *name, int *pin, bool input)
 {
-    int ret;
-    if (!gpio_is_valid(gpio)) {
-        pr_err("[marlin_gpio] Invalid GPIO %s (%d)\n", label, gpio);
-        return -EINVAL;
-    }
-    ret = gpio_request(gpio, label);
-    if (ret) {
-        pr_err("[marlin_gpio] Failed to request GPIO %s (%d)\n", label, gpio);
-        return ret;
-    }
-	if (label && strcmp(label, "aicldoenabled-gpios")) {
-		gpio_direction_output(gpio, 0);
-	} else {
-		pr_info("skip aicldoenabled-gpios output down \n");
+	int gpio = of_get_named_gpio(np, name, 0);
+	int ret;
+
+	if (!gpio_is_valid(gpio))
+		return gpio < 0 ? gpio : -EINVAL;
+	ret = gpio_request(gpio, name);
+	if (ret)
+		return ret;
+	*pin = gpio;
+	if (input)
+		return gpio_direction_input(gpio);
+	if (pin != &gpio_ldo) {
+		ret = gpio_direction_output(gpio, 0);
+		if (ret)
+			return ret;
+		mdelay(1);
 	}
-    mdelay(1);
-    gpio_direction_output(gpio, 1);
-    mdelay(1);
-    pr_info("[marlin_gpio] GPIO %s pull up done\n", label);
-    return 0;
+	ret = gpio_direction_output(gpio, 1);
+	mdelay(1);
+	return ret;
+}
+
+static void aicbsp_free_gpios(void)
+{
+	int *pins[] = { &wifi_wk_host_gpio, &gpio_power_en, &gpio_ldo, &gpio_dcdc };
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(pins); i++) {
+		if (gpio_is_valid(*pins[i])) {
+			if (pins[i] == &gpio_power_en)
+				gpio_set_value(*pins[i], 0);
+			gpio_free(*pins[i]);
+			*pins[i] = -1;
+		}
+	}
 }
 #endif
 
@@ -935,36 +974,16 @@ static int aicbsp_platform_power_on(void)
         return -ENODEV;
     }
 
-	gpio_dcdc= of_get_named_gpio(np, "aicdcdcenabled-gpios", 0);
-    gpio_power_en = of_get_named_gpio(np, "aicpowerkeyenabled-gpios", 0);
-    gpio_ldo = of_get_named_gpio(np, "aicldoenabled-gpios", 0);
-    ret = gpio_request_and_config(gpio_dcdc, "aicdcdcenabled-gpios");
-    if (ret){
-        printk("fail set dcdc");
-		return -1;}
-    ret = gpio_request_and_config(gpio_ldo, "aicldoenabled-gpios");
-    if (ret){
-        printk("fail set ldo");
-		return -1;}
-    ret = gpio_request_and_config(gpio_power_en, "aicpowerkeyenabled-gpios");
-    if (ret){
-        printk("fail set powerkey");
-		return -1;}
-
-	/* the Android build hardcodes the global number 646 (= 512 + 134); here the DT is authoritative */
-	{
-		int wk = of_get_named_gpio(np, "aicwk_wake_host-gpios", 0);
-
-		if (gpio_is_valid(wk)) {
-			wifi_wk_host_gpio = wk;
-			if (gpio_request(wk, "aicwk_wake_host-gpios"))
-				pr_warn("[marlin_gpio] hostwake gpio %d already requested\n", wk);
-			gpio_direction_input(wk);
-			pr_info("[marlin_gpio] hostwake gpio %d (DT) input\n", wk);
-		} else {
-			pr_err("[marlin_gpio] no aicwk_wake_host-gpios in DT (%d)\n", wk);
-		}
-	}
+	ret = aicbsp_get_gpio(np, "aicdcdcenabled-gpios", &gpio_dcdc, false);
+	if (!ret)
+		ret = aicbsp_get_gpio(np, "aicldoenabled-gpios", &gpio_ldo, false);
+	if (!ret)
+		ret = aicbsp_get_gpio(np, "aicpowerkeyenabled-gpios", &gpio_power_en, false);
+	if (!ret)
+		ret = aicbsp_get_gpio(np, "aicwk_wake_host-gpios", &wifi_wk_host_gpio, true);
+	of_node_put(np);
+	if (ret)
+		return ret;
 
 	printk("power_on success");
 	sdio_dev_host = get_host_mmc();
@@ -1008,6 +1027,7 @@ static int aicbsp_platform_power_on(void)
 	sema_init(&aic_chipup_sem, 0);
 	ret = aicbsp_reg_sdio_notify(&aic_chipup_sem);
 	if (ret) {
+		aicbsp_notify_semaphore = NULL;
 		sdio_dbg("%s aicbsp_reg_sdio_notify fail(%d)\n", __func__, ret);
 			return ret;
 	}
@@ -1079,26 +1099,42 @@ static void aicbsp_platform_power_off(void)
 }
 
 
+/* Registration is serialized by aicbsp_power_lock, including module exit. */
 int aicbsp_sdio_init(void)
 {
+	int ret;
 
-	if (sdio_register_driver(&aicbsp_sdio_driver)) {
-		return -1;
-	} else {
-		//may add mmc_rescan here
-	}
-	if (down_timeout(&aicbsp_probe_semaphore, msecs_to_jiffies(2000)) != 0){
-		printk("%s aicbsp_sdio_probe fail\r\n", __func__);
-		return -1;
-	}
-
-	
-	return 0;
+	if (bsp_registered)
+		return -EBUSY;
+	sema_init(&aicbsp_probe_semaphore, 0);
+	ret = sdio_register_driver(&aicbsp_sdio_driver);
+	if (ret)
+		return ret;
+	bsp_registered = true;
+	ret = down_timeout(&aicbsp_probe_semaphore, msecs_to_jiffies(2000));
+	if (!ret)
+		ret = bsp_probe_error;
+	if (ret)
+		aicbsp_sdio_exit();
+	return ret;
 }
 
 void aicbsp_sdio_exit(void)
 {
+	if (!bsp_registered)
+		return;
+	bsp_registered = false;
 	sdio_unregister_driver(&aicbsp_sdio_driver);
+}
+
+void aicbsp_sdio_shutdown(void)
+{
+	mutex_lock(&aicbsp_power_lock);
+	aicbsp_sdio_exit();
+#ifdef CONFIG_POWER_ZTE
+	aicbsp_free_gpios();
+#endif
+	mutex_unlock(&aicbsp_power_lock);
 }
 
 void aicbsp_sdio_release(struct aic_sdio_dev *sdiodev)
@@ -1355,7 +1391,7 @@ int aicwf_sdio_txpkt(struct aic_sdio_dev *sdiodev, struct sk_buff *pkt)
 	int ret = 0;
 	u8 *frame;
 	u32 len = 0;
-	struct aicwf_bus *bus_if = dev_get_drvdata(sdiodev->dev);
+	struct aicwf_bus *bus_if = sdiodev->bus_if;
 
 	if (bus_if->state != BUS_UP_ST) {
 		sdio_dbg("tx bus is down!\n");
@@ -1422,7 +1458,7 @@ struct sk_buff *aicwf_sdio_readframes(struct aic_sdio_dev *sdiodev, u8 msg)
 	int ret = 0;
 	u32 size = 0;
 	struct sk_buff *skb = NULL;
-	struct aicwf_bus *bus_if = dev_get_drvdata(sdiodev->dev);
+	struct aicwf_bus *bus_if = aicbsp_get_drvdata(sdiodev->dev);
 
 	if (bus_if->state != BUS_UP_ST) {
 		sdio_dbg("bus down\n");
@@ -1577,7 +1613,7 @@ static int aicwf_sdio_bus_txdata(struct device *dev, struct sk_buff *pkt)
 {
 	uint prio;
 	int ret = -EBADE;
-	struct aicwf_bus *bus_if = dev_get_drvdata(dev);
+	struct aicwf_bus *bus_if = aicbsp_get_drvdata(dev);
 	struct aic_sdio_dev *sdiodev = bus_if->bus_priv.sdio;
 
 	prio = (pkt->priority & 0x7);
@@ -1605,7 +1641,7 @@ static int aicwf_sdio_bus_txdata(struct device *dev, struct sk_buff *pkt)
 static int aicwf_sdio_bus_txmsg(struct device *dev, u8 *msg, uint msglen)
 {
 	int ret = -1;
-	struct aicwf_bus *bus_if = dev_get_drvdata(dev);
+	struct aicwf_bus *bus_if = aicbsp_get_drvdata(dev);
 	struct aic_sdio_dev *sdiodev = bus_if->bus_priv.sdio;
 
 	down(&sdiodev->tx_priv->cmd_txsema);
@@ -1790,13 +1826,17 @@ void aicwf_sdio_aggrbuf_reset(struct aicwf_tx_priv *tx_priv)
 
 static int aicwf_sdio_bus_start(struct device *dev)
 {
-	struct aicwf_bus *bus_if = dev_get_drvdata(dev);
+	struct aicwf_bus *bus_if = aicbsp_get_drvdata(dev);
 	struct aic_sdio_dev *sdiodev = bus_if->bus_priv.sdio;
 	int ret = 0;
 
 	if(sdiodev->chipid == PRODUCT_ID_AIC8801){
 		sdio_claim_host(sdiodev->func);
-		sdio_claim_irq(sdiodev->func, aicwf_sdio_hal_irqhandler);
+		ret = sdio_claim_irq(sdiodev->func, aicwf_sdio_hal_irqhandler);
+		if (ret) {
+			sdio_release_host(sdiodev->func);
+			return ret;
+		}
 		//enable sdio interrupt
 		ret = aicwf_sdio_writeb(sdiodev, sdiodev->sdio_reg.intr_config_reg, 0x07);
 		if (ret != 0)
@@ -1805,19 +1845,21 @@ static int aicwf_sdio_bus_start(struct device *dev)
 	}else if(sdiodev->chipid == PRODUCT_ID_AIC8800DC || sdiodev->chipid == PRODUCT_ID_AIC8800DW){
 		sdio_claim_host(sdiodev->func);
 
-		//since we have func2 we don't register irq handler
-		sdio_claim_irq(sdiodev->func, NULL);
-		sdio_claim_irq(sdiodev->func_msg, NULL);
+		ret = sdio_claim_irq(sdiodev->func, aicwf_sdio_hal_irqhandler);
+		if (!ret)
+			ret = sdio_claim_irq(sdiodev->func_msg, aicwf_sdio_hal_irqhandler_func2);
+		if (ret) {
+			sdio_release_host(sdiodev->func);
+			return ret;
+		}
 
-		sdiodev->func->irq_handler = (sdio_irq_handler_t *)aicwf_sdio_hal_irqhandler;
-		sdiodev->func_msg->irq_handler = (sdio_irq_handler_t *)aicwf_sdio_hal_irqhandler_func2;
 		sdio_release_host(sdiodev->func);
 
 		//enable sdio interrupt
 		ret = aicwf_sdio_writeb(sdiodev, sdiodev->sdio_reg.intr_config_reg, 0x07);
 
-		if (ret != 0)
-			sdio_err("intr register failed:%d\n", ret);
+		if (ret)
+			return ret;
 
 		//enable sdio interrupt
 		ret = aicwf_sdio_writeb_func2(sdiodev, sdiodev->sdio_reg.intr_config_reg, 0x07);
@@ -1826,20 +1868,27 @@ static int aicwf_sdio_bus_start(struct device *dev)
 			sdio_err("func2 intr register failed:%d\n", ret);
 	}else if(sdiodev->chipid == PRODUCT_ID_AIC8800D80 || sdiodev->chipid == PRODUCT_ID_AIC8800D80X2){
 		sdio_claim_host(sdiodev->func);
-		sdio_claim_irq(sdiodev->func, aicwf_sdio_hal_irqhandler);
+		ret = sdio_claim_irq(sdiodev->func, aicwf_sdio_hal_irqhandler);
+		if (ret) {
+			sdio_release_host(sdiodev->func);
+			return ret;
+		}
 
         sdio_f0_writeb(sdiodev->func, 0x07, 0x04, &ret);
         if (ret) {
             sdio_err("set func0 int en fail %d\n", ret);
         }
         sdio_release_host(sdiodev->func);
+		if (ret)
+			return ret;
 		//enable sdio interrupt
 		ret = aicwf_sdio_writeb(sdiodev, sdiodev->sdio_reg.intr_config_reg, 0x07);
 		if (ret != 0)
 			sdio_err("intr register failed:%d\n", ret);
 	}
 
-	bus_if->state = BUS_UP_ST;
+	if (!ret)
+		bus_if->state = BUS_UP_ST;
 	return ret;
 }
 #ifdef CONFIG_OOB
@@ -1975,7 +2024,7 @@ static void aicwf_sdio_bus_pwrctl(ulong data)
 
 void aicwf_sdio_hal_irqhandler(struct sdio_func *func)
 {
-	struct aicwf_bus *bus_if = dev_get_drvdata(&func->dev);
+	struct aicwf_bus *bus_if = aicbsp_get_drvdata(&func->dev);
 	struct aic_sdio_dev *sdiodev = bus_if->bus_priv.sdio;
 	u8 intstatus = 0;
 	u8 byte_len = 0;
@@ -2084,7 +2133,7 @@ void aicwf_sdio_hal_irqhandler(struct sdio_func *func)
 
 void aicwf_sdio_hal_irqhandler_func2(struct sdio_func *func)
 {
-    struct aicwf_bus *bus_if = dev_get_drvdata(&func->dev);
+    struct aicwf_bus *bus_if = aicbsp_get_drvdata(&func->dev);
     struct aic_sdio_dev *sdiodev = bus_if->bus_priv.sdio;
     u8 intstatus = 0;
     u8 byte_len = 0;
@@ -2173,7 +2222,8 @@ void aicwf_sdio_release_func2(struct aic_sdio_dev *sdiodev)
 	if (ret < 0) {
 		sdio_err("reg:%d write failed!\n", sdiodev->sdio_reg.intr_config_reg);
 	}
-	sdio_release_irq(sdiodev->func_msg);
+	if (sdiodev->func_msg->irq_handler)
+		sdio_release_irq(sdiodev->func_msg);
 	sdio_release_host(sdiodev->func_msg);
 
 }
@@ -2196,7 +2246,8 @@ void aicwf_sdio_release(struct aic_sdio_dev *sdiodev)
 
 	bus_if_t = dev_get_drvdata(sdiodev->dev);
 
-	if ((bus_if_t != NULL) && (sdiodev->bus_if == bus_if_t)) {
+	if (sdiodev->bus_if == bus_if_t ||
+	    sdiodev->func->irq_handler == aicwf_sdio_hal_irqhandler) {
 		sdio_dbg("%s bsp release\n", __func__);
 		sdio_claim_host(sdiodev->func);
 		//disable sdio interrupt
@@ -2204,7 +2255,8 @@ void aicwf_sdio_release(struct aic_sdio_dev *sdiodev)
 		if (ret < 0) {
 			sdio_err("reg:%d write failed!, ret=%d\n", sdiodev->sdio_reg.intr_config_reg, ret);
 		}
-		sdio_release_irq(sdiodev->func);
+		if (sdiodev->func->irq_handler == aicwf_sdio_hal_irqhandler)
+			sdio_release_irq(sdiodev->func);
 		sdio_release_host(sdiodev->func);
 	}
 
@@ -2212,14 +2264,17 @@ void aicwf_sdio_release(struct aic_sdio_dev *sdiodev)
 		aicwf_sdio_release_func2(sdiodev);
 	}
 
-	if (sdiodev->dev)
+	if (sdiodev->bus_if->cmd_buf) {
+#ifdef CONFIG_SDIO_PWRCTRL
+		timer_shutdown_sync(&sdiodev->timer);
+#endif
 		aicwf_bus_deinit(sdiodev->dev);
-
-	if (sdiodev->tx_priv)
-		aicwf_tx_deinit(sdiodev->tx_priv);
+	}
 
 	if (sdiodev->rx_priv)
 		aicwf_rx_deinit(sdiodev->rx_priv);
+	if (sdiodev->tx_priv)
+		aicwf_tx_deinit(sdiodev->tx_priv);
 
 	rwnx_cmd_mgr_deinit(&sdiodev->cmd_mgr);
 }
@@ -2474,9 +2529,9 @@ void aicwf_sdio_func_deinit(struct aic_sdio_dev *sdiodev)
 }
 
 
-void *aicwf_sdio_bus_init(struct aic_sdio_dev *sdiodev)
+int aicwf_sdio_bus_init(struct aic_sdio_dev *sdiodev)
 {
-	int ret;
+	int ret = -ENOMEM;
 	struct aicwf_bus *bus_if;
 	struct aicwf_rx_priv *rx_priv;
 	struct aicwf_tx_priv *tx_priv;
@@ -2489,7 +2544,7 @@ void *aicwf_sdio_bus_init(struct aic_sdio_dev *sdiodev)
 	bus_if = sdiodev->bus_if;
 	bus_if->dev = sdiodev->dev;
 	bus_if->ops = &aicwf_sdio_bus_ops;
-	bus_if->state = BUS_DOWN_ST;
+	bus_if->state = BUS_HOLD_ST;
 #if defined(CONFIG_SDIO_PWRCTRL)
 	sdiodev->state = SDIO_SLEEP_ST;
 	sdiodev->active_duration = SDIOWIFI_PWR_CTRL_INTERVAL;
@@ -2539,11 +2594,11 @@ void *aicwf_sdio_bus_init(struct aic_sdio_dev *sdiodev)
 		goto fail;
 	}
 
-	return sdiodev;
+	return 0;
 
 fail:
 	aicwf_sdio_release(sdiodev);
-	return NULL;
+	return ret;
 }
 
 void get_fw_path(char* fw_path){
@@ -2907,76 +2962,42 @@ static int mmc_execute_tuning(struct mmc_card *card)
 
 	return err;
 }
-static void do_bsp_sdio_recovery(void)
+static int do_bsp_sdio_recovery(void)
 {
-	printk("%s, enter1\n", __func__);
-	u32 ocr;
 	struct aic_sdio_dev *sdiodev = aicbsp_sdiodev;
 	struct mmc_host *host = sdiodev->func->card->host;
+	u32 ocr;
 	int ret;
-	int err;
-
-	printk("%s, enter2\n", __func__);
-	sdio_claim_host(sdiodev->func);
-#if 0
-	//disable sdio interrupt
-	ret = aicwf_sdio_writeb(sdiodev, sdiodev->sdio_reg.intr_config_reg, 0x0);
-	if (ret < 0) {
-		printk("reg:%d write failed!\n", sdiodev->sdio_reg.intr_config_reg);
-	}
-#endif
-	sdio_release_irq(sdiodev->func);
-
-	//    mmc_go_idle(host);
-	//    mmc_send_if_cond(host, host->ocr_avail);
-	mmc_send_io_op_cond(host, 0, &ocr);
-
-	ret = mmc_send_relative_addr(host, &sdiodev->func->card->rca);
-	if(ret) {
-	    printk("read rca fail\n");
-	}
-
-	ret = mmc_select_card(sdiodev->func->card);
-	if(ret) {
-	        printk("select card fail\n");
-	    }
-
-	sdio_enable_wide(sdiodev->func->card);
-
-	ret = mmc_execute_tuning(sdiodev->func->card);
-	if (ret) {
-		printk("mmc_execute_tuning fail!\n");
-	} else {
-		printk("mmc_execute_tuning success!\n");
-	}
-
-	sdio_release_host(sdiodev->func);
-
-	dev_set_drvdata(&sdiodev->func->dev, sdiodev->bus_if);
-
-	aicwf_sdiov3_func_init(sdiodev);
 
 	sdio_claim_host(sdiodev->func);
-	sdio_claim_irq(sdiodev->func, aicwf_sdio_hal_irqhandler);
-
-	sdio_f0_writeb(sdiodev->func, 0x07, 0x04, &ret);
-	if (ret) {
-	    printk("set func0 int en fail %d\n", ret);
-	}
+	ret = mmc_send_io_op_cond(host, 0, &ocr);
+	if (!ret)
+		ret = mmc_send_relative_addr(host, &sdiodev->func->card->rca);
+	if (!ret)
+		ret = mmc_select_card(sdiodev->func->card);
+	if (!ret)
+		ret = sdio_enable_wide(sdiodev->func->card);
+	if (ret >= 0)
+		ret = mmc_execute_tuning(sdiodev->func->card);
 	sdio_release_host(sdiodev->func);
-	//enable sdio interrupt
-	ret = aicwf_sdio_writeb(sdiodev, sdiodev->sdio_reg.intr_config_reg, 0x07);
-	if (ret != 0)
-		printk("intr register failed:%d\n", ret);
+	if (ret)
+		return ret;
 
-	err = rwnx_register_hostwake_irq(sdiodev->dev);
-
-	if(err != 0)
-	printk("do_bsp_sdio_recovery, bus_if:%p\n", sdiodev->bus_if);
-	
-	sdiodev->bus_if->state = BUS_UP_ST;
-
-	printk("%s, end\n", __func__);
+	ret = aicwf_sdiov3_func_init(sdiodev);
+	if (ret)
+		return ret;
+	ret = rwnx_register_hostwake_irq(sdiodev);
+	if (ret)
+		return ret;
+	ret = aicwf_sdio_bus_start(sdiodev->dev);
+	if (ret) {
+		rwnx_unregister_hostwake_irq(sdiodev->dev);
+		sdio_claim_host(sdiodev->func);
+		if (sdiodev->func->irq_handler == aicwf_sdio_hal_irqhandler)
+			sdio_release_irq(sdiodev->func);
+		sdio_release_host(sdiodev->func);
+	}
+	return ret;
 }
 #endif
 

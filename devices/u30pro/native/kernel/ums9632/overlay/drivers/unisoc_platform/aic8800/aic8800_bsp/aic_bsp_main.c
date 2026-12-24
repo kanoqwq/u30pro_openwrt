@@ -6,6 +6,7 @@
 #include <linux/version.h>
 #include <linux/platform_device.h>
 #include "aic_bsp_driver.h"
+#include "aicsdio.h"
 #include "rwnx_version_gen.h"
 #include "aicwf_txq_prealloc.h"
 #ifdef CONFIG_POWER_ZTE
@@ -22,10 +23,6 @@
 #define DRV_VERS_MOD          "1.0"
 
 int aicwf_dbg_level_bsp = LOGERROR|LOGINFO|LOGDEBUG|LOGTRACE;
-
-extern int gpio_ldo;
-extern int gpio_dcdc;
-extern int gpio_power_en;
 
 struct semaphore aicbsp_probe_semaphore;
 
@@ -440,17 +437,10 @@ static int __init aicbsp_init(void)
 	return 0;
 }
 
-void aicbsp_sdio_exit(void);
-extern struct aic_sdio_dev *aicbsp_sdiodev;
-
 static void __exit aicbsp_exit(void)
 {
-#if defined CONFIG_PLATFORM_ROCKCHIP || defined CONFIG_PLATFORM_ROCKCHIP2
-    if(aicbsp_sdiodev){
-    	aicbsp_sdio_exit();
-    }
-#endif
 	sysfs_remove_group(&(aicbsp_pdev->dev.kobj), &aicbsp_attribute_group);
+	aicbsp_sdio_shutdown();
 	platform_device_del(aicbsp_pdev);
 	platform_driver_unregister(&aicbsp_driver);
 	mutex_destroy(&aicbsp_power_lock);
@@ -459,25 +449,6 @@ static void __exit aicbsp_exit(void)
     aicwf_prealloc_txq_free();
 #endif
 
-#ifdef CONFIG_POWER_ZTE
-	if (gpio_is_valid(gpio_power_en)) { 
-		gpio_direction_output(gpio_power_en, 0);
-		mdelay(1);
-		gpio_free(gpio_power_en);
-		printk("aic gpio_free gpio_power_en success");
-		}
-	if (gpio_is_valid(gpio_dcdc)){
-		mdelay(1);
-		gpio_free(gpio_dcdc);
-		printk("aic gpio_free gpio_dcdc success");
-		}
-	if (gpio_is_valid(gpio_ldo)){
-		mdelay(1);
-		gpio_free(gpio_ldo);
-		printk("aic gpio_free gpio_ldo success");
-		}
-
-#endif
 	printk("%s\n", __func__);
 }
 

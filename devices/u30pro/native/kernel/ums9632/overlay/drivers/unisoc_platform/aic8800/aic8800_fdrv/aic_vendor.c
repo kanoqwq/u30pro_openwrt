@@ -838,40 +838,41 @@ static int aicwf_vendor_get_rf_calib(struct wiphy *wiphy, struct wireless_dev *w
 	const void *data, int len)
 {
 	int ret = 0;
+	u64 generation = 0;
 	struct sk_buff *reply;
 	struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
 
 	printk("%s %d, enter\n", __func__, __LINE__);
 
-	if (rwnx_hw->rf_calib_buffer == NULL || rwnx_hw->rf_calib_buffer_len == 0) {
-		pr_err("%s(%d),rf_calib_buffer:%p, rf_calib_buffer_len:%d\n", __func__, __LINE__, rwnx_hw->rf_calib_buffer, rwnx_hw->rf_calib_buffer_len);
-		return -EINVAL;
-	}
-
-	reply = cfg80211_vendor_cmd_alloc_reply_skb(wiphy, rwnx_hw->rf_calib_buffer_len);
+	reply = cfg80211_vendor_cmd_alloc_reply_skb(wiphy,
+				nla_total_size(sizeof(rwnx_hw->rf_calib_buffer)));
 	if (!reply)
 		return -ENOMEM;
 
-  	//rwnx_data_dump("cal_res.res_data2222",rwnx_hw->rf_calib_buffer,rwnx_hw->rf_calib_buffer_len);
-	if (nla_put(reply, LOGGER_ATTRIBUTE_GET_RF_CALIB, rwnx_hw->rf_calib_buffer_len, rwnx_hw->rf_calib_buffer)) {
-		wiphy_err(wiphy, "put skb u32 failed\n");
-		goto out_put_fail;
+	spin_lock_bh(&rwnx_hw->rf_calib_lock);
+	if (!rwnx_hw->rf_calib_ready || rwnx_hw->rf_calib_sending)
+		ret = -ENODATA;
+	else if (nla_put(reply, LOGGER_ATTRIBUTE_GET_RF_CALIB,
+			 sizeof(rwnx_hw->rf_calib_buffer), rwnx_hw->rf_calib_buffer))
+		ret = -EMSGSIZE;
+	else {
+		generation = rwnx_hw->rf_calib_generation;
+		rwnx_hw->rf_calib_sending = true;
 	}
-	//printk("%s %d, enter22222\n", __func__, __LINE__);
+	spin_unlock_bh(&rwnx_hw->rf_calib_lock);
+	if (ret) {
+		kfree_skb(reply);
+		return ret;
+	}
 	ret = cfg80211_vendor_cmd_reply(reply);
-	if (ret)
-		wiphy_err(wiphy, "reply cmd error\n");
-	//printk("%s %d, enter33333\n", __func__, __LINE__);
-
-	vfree(rwnx_hw->rf_calib_buffer);
-	rwnx_hw->rf_calib_buffer = NULL;
-	//printk("%s %d, enter44444\n", __func__, __LINE__);
-
+	spin_lock_bh(&rwnx_hw->rf_calib_lock);
+	if (generation == rwnx_hw->rf_calib_generation) {
+		rwnx_hw->rf_calib_sending = false;
+		if (!ret)
+			rwnx_hw->rf_calib_ready = false;
+	}
+	spin_unlock_bh(&rwnx_hw->rf_calib_lock);
 	return ret;
-
-out_put_fail:
-	kfree_skb(reply);
-	return -EMSGSIZE;
 }
 #endif
 

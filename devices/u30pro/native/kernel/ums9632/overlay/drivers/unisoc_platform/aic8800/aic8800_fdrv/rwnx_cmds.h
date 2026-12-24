@@ -74,6 +74,29 @@ enum rwnx_cmd_mgr_state {
 	RWNX_CMD_MGR_STATE_CRASHED,
 };
 
+static inline bool rwnx_msg_fits(const struct ipc_e2a_msg *msg, size_t pkt_len)
+{
+	size_t hdr = offsetof(struct ipc_e2a_msg, param);
+
+	return pkt_len >= hdr && msg->param_len <= pkt_len - hdr &&
+	       msg->param_len <= RWNX_CMD_E2AMSG_LEN_MAX;
+}
+
+/* Host completion only. The wire format remains unchanged. */
+struct rwnx_d80x2_reply {
+	struct mm_set_rf_calib_cfm_v2 data;
+	u16 received;
+};
+
+static inline void rwnx_copy_rf_reply(struct rwnx_d80x2_reply *reply,
+				      const void *data, u16 len)
+{
+	if (len != sizeof(struct mm_set_rf_calib_cfm) && len != sizeof(reply->data))
+		return;
+	memcpy(&reply->data, data, len);
+	reply->received = len;
+}
+
 struct rwnx_cmd {
 	struct list_head list;
 	lmac_msg_id_t id;
@@ -84,7 +107,7 @@ struct rwnx_cmd {
 	u16 flags;
 
 	struct completion complete;
-	u32 result;
+	int result;
 	u8 used;
 	int array_id;
 	#ifdef CONFIG_RWNX_FHOST
@@ -98,12 +121,14 @@ struct rwnx_cmd_mgr {
 	u32 next_tkn;
 	u32 queue_sz;
 	u32 max_queue_sz;
+	unsigned int users;
+	wait_queue_head_t idle;
 
 	struct list_head cmds;
 
 	int  (*queue)(struct rwnx_cmd_mgr *, struct rwnx_cmd *);
 	int  (*llind)(struct rwnx_cmd_mgr *, struct rwnx_cmd *);
-	int  (*msgind)(struct rwnx_cmd_mgr *, struct rwnx_cmd_e2amsg *, msg_cb_fct);
+	int  (*msgind)(struct rwnx_cmd_mgr *, struct rwnx_cmd_e2amsg *, size_t, msg_cb_fct);
 	void (*print)(struct rwnx_cmd_mgr *);
 	void (*drain)(struct rwnx_cmd_mgr *);
 
@@ -117,6 +142,7 @@ struct rwnx_cmd_mgr {
 	} while (0)
 
 void rwnx_cmd_mgr_init(struct rwnx_cmd_mgr *cmd_mgr);
+void rwnx_cmd_mgr_stop(struct rwnx_cmd_mgr *cmd_mgr);
 void rwnx_cmd_mgr_deinit(struct rwnx_cmd_mgr *cmd_mgr);
 int cmd_mgr_queue_force_defer(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd);
 void aicwf_set_cmd_tx(void *dev, struct lmac_msg *msg, uint len);

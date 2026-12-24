@@ -832,7 +832,7 @@ static inline int rwnx_rx_sm_connect_ind(struct rwnx_hw *rwnx_hw,
 		u8 txq_status;
 		struct cfg80211_chan_def chandef;
 
-		sta->valid = true;
+		spin_lock_bh(&rwnx_hw->cb_lock);
 		sta->sta_idx = ind->ap_idx;
 		sta->ch_idx = ind->ch_idx;
 		sta->vif_idx = ind->vif_idx;
@@ -846,7 +846,10 @@ static inline int rwnx_rx_sm_connect_ind(struct rwnx_hw *rwnx_hw,
 		sta->center_freq = ind->center_freq;//ind->chan.prim20_freq;
 		sta->center_freq1 = ind->center_freq1;//ind->chan.center1_freq;
 		sta->center_freq2 = ind->center_freq2;//ind->chan.center2_freq;
+		memcpy(sta->mac_addr, ind->bssid.array, ETH_ALEN);
+		rwnx_sta_set_valid(rwnx_hw, sta, true);
 		rwnx_vif->sta.ap = sta;
+		spin_unlock_bh(&rwnx_hw->cb_lock);
 		chan = ieee80211_get_channel(rwnx_hw->wiphy, ind->center_freq);//ind->chan.prim20_freq);
 		cfg80211_chandef_create(&chandef, chan, NL80211_CHAN_NO_HT);
 		if (!rwnx_hw->mod_params->ht_on)
@@ -856,7 +859,6 @@ static inline int rwnx_rx_sm_connect_ind(struct rwnx_hw *rwnx_hw,
 		chandef.center_freq1 = ind->center_freq1;//ind->chan.center1_freq;
 		chandef.center_freq2 = ind->center_freq2;//ind->chan.center2_freq;
 		rwnx_chanctx_link(rwnx_vif, ind->ch_idx, &chandef);
-		memcpy(sta->mac_addr, ind->bssid.array, ETH_ALEN);
 		if (ind->ch_idx == rwnx_hw->cur_chanctx) {
 			txq_status = 0;
 		} else {
@@ -1139,8 +1141,10 @@ static inline int rwnx_rx_sm_disconnect_ind(struct rwnx_hw *rwnx_hw,
 	#if 0
 	rwnx_dbgfs_unregister_rc_stat(rwnx_hw, rwnx_vif->sta.ap);
 	#endif
-	rwnx_vif->sta.ap->valid = false;
+	spin_lock_bh(&rwnx_hw->cb_lock);
+	rwnx_sta_set_valid(rwnx_hw, rwnx_vif->sta.ap, false);
 	rwnx_vif->sta.ap = NULL;
+	spin_unlock_bh(&rwnx_hw->cb_lock);
 	rwnx_external_auth_disable(rwnx_vif);
 	rwnx_chanctx_unlink(rwnx_vif);
 	
@@ -1243,7 +1247,6 @@ static inline int rwnx_rx_mesh_peer_update_ind(struct rwnx_hw *rwnx_hw,
 			if (!rwnx_sta->valid) {
 				u8 txq_status;
 
-				rwnx_sta->valid = true;
 				rwnx_sta->sta_idx = ind->sta_idx;
 				rwnx_sta->ch_idx = rwnx_vif->ch_index;
 				rwnx_sta->vif_idx = ind->vif_idx;
@@ -1257,8 +1260,11 @@ static inline int rwnx_rx_mesh_peer_update_ind(struct rwnx_hw *rwnx_hw,
 				rwnx_chanctx_link(rwnx_vif, rwnx_sta->ch_idx, NULL);
 
 				/* Add the station in the list of VIF's stations */
+				spin_lock_bh(&rwnx_hw->cb_lock);
+				rwnx_sta_set_valid(rwnx_hw, rwnx_sta, true);
 				INIT_LIST_HEAD(&rwnx_sta->list);
 				list_add_tail(&rwnx_sta->list, &rwnx_vif->ap.sta_list);
+				spin_unlock_bh(&rwnx_hw->cb_lock);
 
 				/* Initialize the TX queues */
 				if (rwnx_sta->ch_idx == rwnx_hw->cur_chanctx) {
@@ -1285,10 +1291,12 @@ static inline int rwnx_rx_mesh_peer_update_ind(struct rwnx_hw *rwnx_hw,
 		} else {
 			if (rwnx_sta->valid) {
 				rwnx_sta->ps.active = false;
-				rwnx_sta->valid = false;
+				spin_lock_bh(&rwnx_hw->cb_lock);
+				rwnx_sta_set_valid(rwnx_hw, rwnx_sta, false);
 
 				/* Remove the station from the list of VIF's station */
 				list_del_init(&rwnx_sta->list);
+				spin_unlock_bh(&rwnx_hw->cb_lock);
 
 				rwnx_txq_sta_deinit(rwnx_hw, rwnx_sta);
 #ifdef CONFIG_DEBUG_FS
@@ -1303,10 +1311,12 @@ static inline int rwnx_rx_mesh_peer_update_ind(struct rwnx_hw *rwnx_hw,
 			/* There is no way to inform upper layer for lost of peer, still
 			   clean everything in the driver */
 			rwnx_sta->ps.active = false;
-			rwnx_sta->valid = false;
+			spin_lock_bh(&rwnx_hw->cb_lock);
+			rwnx_sta_set_valid(rwnx_hw, rwnx_sta, false);
 
 			/* Remove the station from the list of VIF's station */
 			list_del_init(&rwnx_sta->list);
+			spin_unlock_bh(&rwnx_hw->cb_lock);
 
 			rwnx_txq_sta_deinit(rwnx_hw, rwnx_sta);
 #ifdef CONFIG_DEBUG_FS
@@ -1542,28 +1552,38 @@ static msg_cb_fct tdls_hdlrs[MSG_I(TDLS_MAX)] = {
 #endif
 };
 
-static msg_cb_fct *msg_hdlrs[] = {
-	[TASK_MM]    = mm_hdlrs,
-	[TASK_DBG]   = dbg_hdlrs,
+#define RWNX_HANDLERS(table) { table, ARRAY_SIZE(table) }
+static const struct {
+	msg_cb_fct *handlers;
+	size_t count;
+} msg_hdlrs[] = {
+	[TASK_MM]    = RWNX_HANDLERS(mm_hdlrs),
+	[TASK_DBG]   = RWNX_HANDLERS(dbg_hdlrs),
 #ifdef CONFIG_RWNX_FULLMAC
-	[TASK_TDLS]  = tdls_hdlrs,
-	[TASK_SCANU] = scan_hdlrs,
-	[TASK_ME]    = me_hdlrs,
-	[TASK_SM]    = sm_hdlrs,
-	[TASK_APM]   = apm_hdlrs,
-	[TASK_MESH]  = mesh_hdlrs,
+	[TASK_TDLS]  = RWNX_HANDLERS(tdls_hdlrs),
+	[TASK_SCANU] = RWNX_HANDLERS(scan_hdlrs),
+	[TASK_ME]    = RWNX_HANDLERS(me_hdlrs),
+	[TASK_SM]    = RWNX_HANDLERS(sm_hdlrs),
+	[TASK_APM]   = RWNX_HANDLERS(apm_hdlrs),
+	[TASK_MESH]  = RWNX_HANDLERS(mesh_hdlrs),
 #endif /* CONFIG_RWNX_FULLMAC */
 };
 
 /**
  *
  */
-void rwnx_rx_handle_msg(struct rwnx_hw *rwnx_hw, struct ipc_e2a_msg *msg)
+int rwnx_rx_handle_msg(struct rwnx_hw *rwnx_hw, struct ipc_e2a_msg *msg, size_t pkt_len)
 {
-	AICWFDBG(LOGDEBUG, "%s msg->id:0x%x \r\n", __func__, msg->id);
+	size_t task, index;
 
-	rwnx_hw->cmd_mgr->msgind(rwnx_hw->cmd_mgr, msg,
-							msg_hdlrs[MSG_T(msg->id)][MSG_I(msg->id)]);
+	if (!rwnx_msg_fits(msg, pkt_len))
+		return -EPROTO;
+	task = MSG_T(msg->id);
+	index = MSG_I(msg->id);
+	if (task >= ARRAY_SIZE(msg_hdlrs) || index >= msg_hdlrs[task].count)
+		return -EPROTO;
+	return rwnx_hw->cmd_mgr->msgind(rwnx_hw->cmd_mgr, msg, pkt_len,
+					msg_hdlrs[task].handlers[index]);
 }
 
 void rwnx_rx_handle_print(struct rwnx_hw *rwnx_hw, u8 *msg, u32 len)

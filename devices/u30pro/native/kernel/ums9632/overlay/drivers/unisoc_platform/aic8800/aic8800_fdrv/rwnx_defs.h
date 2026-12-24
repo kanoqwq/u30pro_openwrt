@@ -421,6 +421,10 @@ struct rwnx_rx_rate_stats {
 struct rwnx_sta_stats {
 	struct hw_vect last_rx;
 	struct rwnx_rx_rate_stats rx_rate;
+	/* RX and generation under cb_lock, TX under tx_lock. */
+	u64 rx_bytes, tx_bytes;
+	u64 rx_packets, tx_packets;
+	u32 generation;
 };
 
 #if (defined CONFIG_HE_FOR_OLD_KERNEL) || (defined CONFIG_VHT_FOR_OLD_KERNEL)
@@ -723,8 +727,11 @@ struct rwnx_hw {
 #endif
 
 #ifdef RF_WRITE_FILE_GKI
-	u32_l *rf_calib_buffer;
-	u16 rf_calib_buffer_len;
+	spinlock_t rf_calib_lock;
+	u8 rf_calib_buffer[sizeof_field(wf_rf_calib_res_drv_t, res_data)];
+	bool rf_calib_ready;
+	bool rf_calib_sending;
+	u64 rf_calib_generation;
 #endif
 
 };
@@ -735,6 +742,19 @@ void rwnx_chanctx_link(struct rwnx_vif *vif, u8 idx,
 						struct cfg80211_chan_def *chandef);
 void rwnx_chanctx_unlink(struct rwnx_vif *vif);
 int  rwnx_chanctx_valid(struct rwnx_hw *rwnx_hw, u8 idx);
+
+/* Publish or retire a peer while excluding both accounting paths. */
+static inline void rwnx_sta_set_valid(struct rwnx_hw *hw, struct rwnx_sta *sta,
+				      bool valid)
+{
+	lockdep_assert_held(&hw->cb_lock);
+	spin_lock_bh(&hw->tx_lock);
+	sta->stats.generation++;
+	sta->stats.rx_bytes = sta->stats.tx_bytes = 0;
+	sta->stats.rx_packets = sta->stats.tx_packets = 0;
+	sta->valid = valid;
+	spin_unlock_bh(&hw->tx_lock);
+}
 
 extern u8 chip_id;
 

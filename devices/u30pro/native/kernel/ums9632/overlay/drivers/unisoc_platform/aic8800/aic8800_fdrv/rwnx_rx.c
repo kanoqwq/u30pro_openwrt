@@ -210,7 +210,9 @@ static void rwnx_rx_statistic(struct rwnx_hw *rwnx_hw, struct hw_rxhdr *hw_rxhdr
 	int mpdu, ampdu, mpdu_prev, rate_idx;
 
 	/* save complete hwvect */
+	spin_lock_bh(&rwnx_hw->cb_lock);
 	sta->stats.last_rx = hw_rxhdr->hwvect;
+	spin_unlock_bh(&rwnx_hw->cb_lock);
 
 	/* update ampdu rx stats */
 	mpdu = hw_rxhdr->hwvect.mpdu_cnt;
@@ -1419,7 +1421,6 @@ void reord_deinit_sta(struct aicwf_rx_priv *rx_priv, struct reord_ctrl_info *reo
 	u8 i = 0;
 	unsigned long flags;
 	struct reord_ctrl *preorder_ctrl = NULL;
-	int ret;
 
 	if (rx_priv == NULL) {
 		txrx_err("bad rx_priv!\n");
@@ -1429,13 +1430,9 @@ void reord_deinit_sta(struct aicwf_rx_priv *rx_priv, struct reord_ctrl_info *reo
 	for (i = 0; i < 8; i++) {
 		struct recv_msdu *req, *next;
 		preorder_ctrl = &reord_info->preorder_ctrl[i];
-		if(preorder_ctrl->enable){
-			preorder_ctrl->enable = false;
-			if (timer_pending(&preorder_ctrl->reord_timer)) {
-				ret = del_timer_sync(&preorder_ctrl->reord_timer);
-			}
-			cancel_work_sync(&preorder_ctrl->reord_timer_work);
-		}
+		preorder_ctrl->enable = false;
+		timer_shutdown_sync(&preorder_ctrl->reord_timer);
+		cancel_work_sync(&preorder_ctrl->reord_timer_work);
 		spin_lock_irqsave(&preorder_ctrl->reord_list_lock, flags);
 		list_for_each_entry_safe(req, next, &preorder_ctrl->reord_list, reord_pending_list) {
 			list_del_init(&req->reord_pending_list);
@@ -1898,10 +1895,14 @@ void defrag_timeout_cb(struct timer_list *t)
 
 	printk("%s:%p\r\n", __func__, defrag_ctrl);
 	spin_lock_bh(&defrag_ctrl->rwnx_hw->defrag_lock);
+	if (list_empty(&defrag_ctrl->list)) {
+		spin_unlock_bh(&defrag_ctrl->rwnx_hw->defrag_lock);
+		return;
+	}
 	list_del_init(&defrag_ctrl->list);
+	spin_unlock_bh(&defrag_ctrl->rwnx_hw->defrag_lock);
 	dev_kfree_skb(defrag_ctrl->skb);
 	kfree(defrag_ctrl);
-	spin_unlock_bh(&defrag_ctrl->rwnx_hw->defrag_lock);
 }
 
 void rwnx_rxdata_process_amsdu(struct rwnx_hw *rwnx_hw, struct sk_buff *skb, u8 vif_idx,
@@ -1961,6 +1962,45 @@ void rwnx_rxdata_process_amsdu(struct rwnx_hw *rwnx_hw, struct sk_buff *skb, u8 
         dev_kfree_skb(skb);
         //return 0;
     }
+}
+
+/* Count uploaded data MPDUs before decapsulation, splitting or local relay. */
+static void rwnx_sta_rx_account(struct rwnx_hw *hw, const struct hw_rxhdr *hdr,
+				const struct sk_buff *skb, unsigned int offset)
+{
+	const struct ieee80211_hdr *mac = (const void *)skb->data;
+	struct rwnx_sta *sta;
+	unsigned int packets = 0;
+	u8 idx = hdr->flags_sta_idx;
+
+	if (is_multicast_sta(idx) || hdr->flags_is_80211_mpdu ||
+	    skb->len < 24 || !ieee80211_is_data_present(mac->frame_control))
+		return;
+
+	/* Packet units are MSDUs. Count subframes before reorder loses the TA. */
+	if (hdr->flags_is_amsdu) {
+		while (offset + ETH_HLEN <= skb->len) {
+			const u8 *sub = skb->data + offset;
+			unsigned int len = (sub[12] << 8) | sub[13];
+
+			if (!len || len + ETH_HLEN > skb->len - offset)
+				break;
+			packets++;
+			offset += ALIGN(ETH_HLEN + len, 4);
+		}
+	} else if (!ieee80211_has_morefrags(mac->frame_control)) {
+		packets = 1;
+	}
+
+	sta = &hw->sta_table[idx];
+	spin_lock_bh(&hw->cb_lock);
+	/* Address 2 is the transmitter even for FromDS and group traffic. */
+	if (sta->valid && sta->vif_idx == hdr->flags_vif_idx &&
+	    ether_addr_equal(sta->mac_addr, mac->addr2)) {
+		sta->stats.rx_packets += packets;
+		sta->stats.rx_bytes += skb->len;
+	}
+	spin_unlock_bh(&hw->cb_lock);
 }
 
 u8 rwnx_rxdataind_aicwf(struct rwnx_hw *rwnx_hw, void *hostid, void *rx_priv)
@@ -2191,6 +2231,8 @@ check_len_update:
             else
                hw_rxhdr->flags_is_amsdu = 0;
 
+			rwnx_sta_rx_account(rwnx_hw, hw_rxhdr, skb, pull_len - 8);
+
 			if((ether_type[0] == 0x88 && ether_type[1] == 0x8e) || (ether_type[0] == 0x8e && ether_type[1] == 0x88)) {
 				printk("rx eapol\n");
 			}
@@ -2362,11 +2404,9 @@ check_len_update:
 
 							skb_tmp = defrag_info->skb;
 							list_del_init(&defrag_info->list);
-							if (timer_pending(&defrag_info->defrag_timer)) {
-								ret = del_timer(&defrag_info->defrag_timer);
-							}
-							kfree(defrag_info);
 							spin_unlock_bh(&rwnx_hw->defrag_lock);
+							del_timer_sync(&defrag_info->defrag_timer);
+							kfree(defrag_info);
 
 							if (!rwnx_rx_data_skb(rwnx_hw, rwnx_vif, skb_tmp, hw_rxhdr))
 								dev_kfree_skb(skb_tmp);
@@ -2399,7 +2439,7 @@ check_len_update:
 				goto end;
 			}
 
-			if (hw_rxhdr->flags_sta_idx != RWNX_INVALID_STA) {
+			if (hw_rxhdr->flags_sta_idx < ARRAY_SIZE(rwnx_hw->sta_table)) {
 				struct rwnx_sta *sta;
 
 				sta = &rwnx_hw->sta_table[hw_rxhdr->flags_sta_idx];

@@ -14,6 +14,7 @@
 #include "rwnx_defs.h"
 
 int rwnx_cfg80211_init(struct rwnx_plat *rwnx_plat, void **platform_data);
+void rwnx_cfg80211_stop(struct rwnx_hw *rwnx_hw);
 void rwnx_cfg80211_deinit(struct rwnx_hw *rwnx_hw);
 #ifdef CONFIG_AIC_POWER_RESET
 int rwnx_cfg80211_reinit(struct rwnx_hw *rwnx_hw);

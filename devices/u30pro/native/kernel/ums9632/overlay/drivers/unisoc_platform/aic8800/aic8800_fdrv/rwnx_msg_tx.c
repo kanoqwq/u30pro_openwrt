@@ -181,7 +181,6 @@ struct rwnx_cmd *rwnx_cmd_malloc(void){
 
 	if(cmd_array_index >= RWNX_CMD_HIGH_WATER_SIZE){
 		AICWFDBG(LOGERROR, "%s cmd(%d) was pending...\r\n", __func__, cmd_array_index);
-		mdelay(100);
 	}
 
 	if(!cmd){
@@ -324,163 +323,70 @@ static void rwnx_msg_free(struct rwnx_hw *rwnx_hw, const void *msg_params)
 //void rwnx_pm_relax(struct aic_sdio_dev *sdiodev);
 //void rwnx_pm_stay_awake(struct aic_sdio_dev *sdiodev);
 
-static int rwnx_send_msg(struct rwnx_hw *rwnx_hw, const void *msg_params,
-						 int reqcfm, lmac_msg_id_t reqid, void *cfm)
+static int rwnx_send_msg1(struct rwnx_hw *hw, const void *params,
+			  int reqcfm, lmac_msg_id_t reqid, void *cfm, bool defer)
 {
-	struct lmac_msg *msg;
+	struct lmac_msg *msg = container_of((void *)params, struct lmac_msg, param);
+	struct rwnx_cmd_mgr *mgr = hw->cmd_mgr;
 	struct rwnx_cmd *cmd;
-	bool nonblock;
 	int ret = 0;
 
-	//RWNX_DBG(RWNX_FN_ENTRY_STR);
-    AICWFDBG(LOGTRACE, "%s (%d)%s reqcfm:%d in_irq:%d in_softirq:%d in_atomic:%d\r\n",
-    __func__, reqid, RWNX_ID2STR(reqid), reqcfm, (int)in_irq(), (int)in_softirq(), (int)in_atomic());
-
-
-#ifdef AICWF_USB_SUPPORT
-	if (rwnx_hw->usbdev->state == USB_DOWN_ST) {
-		rwnx_msg_free(rwnx_hw, msg_params);
-		usb_err("bus is down\n");
-		return 0;
-	}
-#endif
+	spin_lock_bh(&mgr->lock);
+	if (mgr->state != RWNX_CMD_MGR_STATE_INITED)
+		ret = mgr->state == RWNX_CMD_MGR_STATE_CRASHED ? -EPIPE : -ESHUTDOWN;
 #ifdef AICWF_SDIO_SUPPORT
-	rwnx_wakeup_lock(rwnx_hw->ws_tx);
-	if (rwnx_hw->sdiodev->bus_if->state != BUS_UP_ST) {
-		rwnx_msg_free(rwnx_hw, msg_params);
-		sdio_err("bus is down\n");
-		rwnx_wakeup_unlock(rwnx_hw->ws_tx);
-		return 0;
-	}
+	else if (hw->sdiodev->bus_if->state != BUS_UP_ST ||
+		 (READ_ONCE(hw->sdiodev->stopping) && msg->id != MM_SET_STACK_START_REQ))
+		ret = -ESHUTDOWN;
+#else
+	else if (hw->usbdev->state == USB_DOWN_ST)
+		ret = -ESHUTDOWN;
 #endif
-
-	msg = container_of((void *)msg_params, struct lmac_msg, param);
-
-	#if 0
-	if (!test_bit(RWNX_DEV_STARTED, &rwnx_hw->drv_flags) &&
-		reqid != DBG_MEM_READ_CFM && reqid != DBG_MEM_WRITE_CFM &&
-		reqid != DBG_MEM_BLOCK_WRITE_CFM && reqid != DBG_START_APP_CFM &&
-		reqid != MM_SET_RF_CALIB_CFM && reqid != MM_SET_RF_CONFIG_CFM &&
-		reqid != MM_RESET_CFM && reqid != MM_VERSION_CFM &&
-		reqid != MM_START_CFM && reqid != MM_SET_IDLE_CFM &&
-		reqid != ME_CONFIG_CFM && reqid != MM_SET_PS_MODE_CFM &&
-		reqid != ME_CHAN_CONFIG_CFM) {
-		printk(KERN_CRIT "%s: bypassing (RWNX_DEV_RESTARTING set) 0x%02x\n",
-			   __func__, reqid);
+	if (ret) {
+		spin_unlock_bh(&mgr->lock);
 		kfree(msg);
-		return -EBUSY;
+		return ret;
 	}
-	#endif
-#if 0
-	else if (!rwnx_hw->ipc_env) {
-		printk(KERN_CRIT "%s: bypassing (restart must have failed)\n", __func__);
-		kfree(msg);
-		return -EBUSY;
-	}
+	mgr->users++;
+	spin_unlock_bh(&mgr->lock);
+
+	rwnx_wakeup_lock(hw->ws_tx);
+	if (!reqcfm) {
+#ifdef AICWF_SDIO_SUPPORT
+		aicwf_set_cmd_tx(hw->sdiodev, msg, sizeof(*msg) + msg->param_len);
+#else
+		aicwf_set_cmd_tx(hw->usbdev, msg, sizeof(*msg) + msg->param_len);
 #endif
-
-	//nonblock = is_non_blocking_msg(msg->id);
-	nonblock = 0;
-	cmd = rwnx_cmd_malloc();//kzalloc(sizeof(struct rwnx_cmd), nonblock ? GFP_ATOMIC : GFP_KERNEL);
-	if (cmd == NULL) {
-		 AICWFDBG(LOGERROR, "%s rwnx_cmd_malloc fail, return it!\r\n",  __func__);
-		 return -1;
+		kfree(msg);
+		goto out;
 	}
-	cmd->result  = -EINTR;
-	cmd->id      = msg->id;
-	cmd->reqid   = reqid;
+
+	cmd = rwnx_cmd_malloc();
+	if (!cmd) {
+		kfree(msg);
+		ret = -ENOMEM;
+		goto out;
+	}
+	cmd->id = msg->id;
+	cmd->reqid = reqid;
 	cmd->a2e_msg = msg;
 	cmd->e2a_msg = cfm;
-	if (nonblock)
-		cmd->flags = RWNX_CMD_FLAG_NONBLOCK;
-	if (reqcfm)
-		cmd->flags |= RWNX_CMD_FLAG_REQ_CFM;
-
-#if 0
-	if (cfm != NULL) {
-		do {
-			if(rwnx_hw->cmd_mgr->state == RWNX_CMD_MGR_STATE_CRASHED)
-				break;
-			spin_lock_bh(&rwnx_hw->cmd_mgr->lock);
-			empty = list_empty(&rwnx_hw->cmd_mgr->cmds);
-			spin_unlock_bh(&rwnx_hw->cmd_mgr->lock);
-			if(!empty) {
-				if(in_softirq()) {
-        				printk("in_softirq:check cmdqueue empty\n");
-					mdelay(10);
-				}
-				else {
-        				printk("check cmdqueue empty\n");
-					msleep(50);
-				}
-             		}
-		} while	(!empty);//wait for cmd queue empty
-	}
-#endif
-	if (reqcfm) {
-		cmd->flags &= ~RWNX_CMD_FLAG_WAIT_ACK; // we don't need ack any more
-		ret = rwnx_hw->cmd_mgr->queue(rwnx_hw->cmd_mgr, cmd);
-	} else {
-#ifdef AICWF_SDIO_SUPPORT
-		aicwf_set_cmd_tx((void *)(rwnx_hw->sdiodev), cmd->a2e_msg, sizeof(struct lmac_msg) + cmd->a2e_msg->param_len);
-#else
-		aicwf_set_cmd_tx((void *)(rwnx_hw->usbdev), cmd->a2e_msg, sizeof(struct lmac_msg) + cmd->a2e_msg->param_len);
-#endif
-	}
-
-	if (!reqcfm || ret)
-		rwnx_cmd_free(cmd);//kfree(cmd);
-
-	rwnx_wakeup_unlock(rwnx_hw->ws_tx);
-	return 0;
+	cmd->flags = RWNX_CMD_FLAG_REQ_CFM;
+	/* The queue consumes both objects, including on admission failure. */
+	ret = defer ? cmd_mgr_queue_force_defer(mgr, cmd) : mgr->queue(mgr, cmd);
+out:
+	rwnx_wakeup_unlock(hw->ws_tx);
+	spin_lock_bh(&mgr->lock);
+	if (!--mgr->users)
+		wake_up_all(&mgr->idle);
+	spin_unlock_bh(&mgr->lock);
+	return ret;
 }
 
-
-static int rwnx_send_msg1(struct rwnx_hw *rwnx_hw, const void *msg_params,
-						 int reqcfm, lmac_msg_id_t reqid, void *cfm, bool defer)
+static int rwnx_send_msg(struct rwnx_hw *hw, const void *params,
+			 int reqcfm, lmac_msg_id_t reqid, void *cfm)
 {
-	struct lmac_msg *msg;
-	struct rwnx_cmd *cmd;
-	bool nonblock;
-	int ret = 0;
-
-//	RWNX_DBG(RWNX_FN_ENTRY_STR);
-    printk("%s (%d)%s reqcfm:%d in_irq:%d in_softirq:%d in_atomic:%d\r\n",
-    __func__, reqid, RWNX_ID2STR(reqid), reqcfm, (int)in_irq(), (int)in_softirq(), (int)in_atomic());
-
-	rwnx_wakeup_lock(rwnx_hw->ws_tx);
-	msg = container_of((void *)msg_params, struct lmac_msg, param);
-
-	//nonblock = is_non_blocking_msg(msg->id);
-	nonblock = 0;
-	cmd = rwnx_cmd_malloc();//kzalloc(sizeof(struct rwnx_cmd), nonblock ? GFP_ATOMIC : GFP_KERNEL);
-	cmd->result  = -EINTR;
-	cmd->id      = msg->id;
-	cmd->reqid   = reqid;
-	cmd->a2e_msg = msg;
-	cmd->e2a_msg = cfm;
-	if (nonblock)
-		cmd->flags = RWNX_CMD_FLAG_NONBLOCK;
-	if (reqcfm)
-		cmd->flags |= RWNX_CMD_FLAG_REQ_CFM;
-
-	if (reqcfm) {
-		cmd->flags &= ~RWNX_CMD_FLAG_WAIT_ACK; // we don't need ack any more
-		if (!defer)
-			ret = rwnx_hw->cmd_mgr->queue(rwnx_hw->cmd_mgr, cmd);
-		else
-			ret = cmd_mgr_queue_force_defer(rwnx_hw->cmd_mgr, cmd);
-	}
-
-	if (!reqcfm || ret)
-		rwnx_cmd_free(cmd);//kfree(cmd);
-
-	if (!ret)
-		ret = cmd->result;
-
-	rwnx_wakeup_unlock(rwnx_hw->ws_tx);
-	//return ret;
-	return 0;
+	return rwnx_send_msg1(hw, params, reqcfm, reqid, cfm, false);
 }
 
 /******************************************************************************
@@ -1139,69 +1045,29 @@ int is_file_exist_rf(char* name)
 }
 #endif
 
-#ifdef RF_WRITE_FILE_GKI
-int is_file_exist_rf(struct rwnx_hw *rwnx_hw, char* filename)
+#if defined(RF_WRITE_FILE_GKI) || defined(RF_WRITE_FILE)
+static int rwnx_plat_rf_file_load_8800d80x2(struct rwnx_hw *hw,
+					    struct mm_set_rf_calib_req_v2 *req)
 {
-	int size;
-	u32 *dst=NULL;
-	//char *filename = FW_RF_CALIB_FILE;
+	u32 *dst = NULL;
+	int size = rwnx_request_firmware_common(hw, &dst, FW_RF_CALIB_FILE);
 
-	AICWFDBG(LOGINFO, "8800d80x2 rf file path:%s \r\n", filename);
-
-	/* load file */
-	size = rwnx_request_firmware_common(rwnx_hw, &dst, filename);
 	if (size <= 0) {
-		AICWFDBG(LOGERROR, "wrong size of firmware file\n");
-		dst = NULL;
-		return 0;
-	} else {
-		/* Copy the file on the Embedded side */
-		AICWFDBG(LOGINFO, "### 8800d80x2 rf file is exist: %s, size=%d\n", filename, size);
+		if (size != -ENOENT)
+			AICWFDBG(LOGERROR, "RF cache read failed (%d)\n", size);
+		return size ? size : -EINVAL;
+	}
+	if (size != sizeof(req->cal_res.res_data)) {
+		AICWFDBG(LOGERROR, "Invalid RF cache size (%d)\n", size);
 		rwnx_release_firmware_common(&dst);
-		return 1;
+		return -EINVAL;
 	}
-
-}
-
-int	rwnx_plat_rf_file_load_8800d80x2(struct rwnx_hw *rwnx_hw, struct mm_set_rf_calib_req_v2 *rf_calib_req){
-    int size;
-    u32 *dst=NULL;
-    char *filename = FW_RF_CALIB_FILE;
-
-    AICWFDBG(LOGINFO, "8800d80x2 rf file path:%s \r\n", filename);
-
-    /* load file */
-    size = rwnx_request_firmware_common(rwnx_hw, &dst, filename);
-    if (size <= 0) {
-        AICWFDBG(LOGERROR, "wrong size of firmware file\n");
-        dst = NULL;
-        return -1;
-    }
-
-	/* Copy the file on the Embedded side */
-    AICWFDBG(LOGINFO, "### Load file done: %s, size=%d\n", filename, size);
-
-	if(size == sizeof(rf_calib_req->cal_res.res_data))
-	{
-		memcpy((u8 *)rf_calib_req->cal_res.res_data, dst, size);
-		//SET Demo
-		rf_calib_req->cal_res.magic_num = DRIVER_SET_WIFI_CALRES_MAGIC_NUM;
-		rf_calib_req->cal_res.info_flag = 0x4F;
-		rf_calib_req->cal_res.calib_flag = 0x00;
-		// before req, write testmode rf calib reg->cal res.res_data[], data read from file 	
-	}
-	else
-	{
-		AICWFDBG(LOGERROR, "%s: %s file rdlen %d is not equal rf_calib_req \n", __func__, FW_RF_CALIB_FILE, (int)size);
-		rwnx_release_firmware_common(&dst);
-		return -1;
-	}
-
-    rwnx_release_firmware_common(&dst);
-
-    AICWFDBG(LOGINFO, "rf_file_load_8800d80x2 complete\n\n");
-    return 0;
-
+	memcpy(req->cal_res.res_data, dst, size);
+	rwnx_release_firmware_common(&dst);
+	req->cal_res.magic_num = DRIVER_SET_WIFI_CALRES_MAGIC_NUM;
+	req->cal_res.info_flag = 0x4F;
+	req->cal_res.calib_flag = 0;
+	return 0;
 }
 #endif
 
@@ -1216,7 +1082,19 @@ int rwnx_send_rf_calib_req(struct rwnx_hw *rwnx_hw, struct mm_set_rf_calib_cfm *
 		if(rwnx_hw->sdiodev->chipid == PRODUCT_ID_AIC8800D80X2)
 	{
 		struct mm_set_rf_calib_req_v2 *rf_calib_req;
-		struct mm_set_rf_calib_cfm_v2 cfm2;
+		struct rwnx_d80x2_reply reply = {};
+		struct mm_set_rf_calib_cfm_v2 *cfm2 = &reply.data;
+#if defined(RF_WRITE_FILE_GKI) || defined(RF_WRITE_FILE)
+		bool request_calibration;
+#endif
+#ifdef RF_WRITE_FILE_GKI
+
+		spin_lock_bh(&rwnx_hw->rf_calib_lock);
+		rwnx_hw->rf_calib_generation++;
+		rwnx_hw->rf_calib_sending = false;
+		rwnx_hw->rf_calib_ready = false;
+		spin_unlock_bh(&rwnx_hw->rf_calib_lock);
+#endif
 
 		 /* Build the MM_SET_RF_CALIB_REQ message */
 	    rf_calib_req = rwnx_msg_zalloc(MM_SET_RF_CALIB_REQ, TASK_MM, DRV_TASK_ID,
@@ -1252,123 +1130,30 @@ int rwnx_send_rf_calib_req(struct rwnx_hw *rwnx_hw, struct mm_set_rf_calib_cfm *
 	        rf_calib_req->xtal_cap_fine = 0;
 	    }
 		
-#ifdef RF_WRITE_FILE
-		if(is_file_exist_rf(FW_RF_CALIB_FILE) == 1)
-		{
-			void *buffer = NULL;
-			char *path = NULL;
-			struct file *fp = NULL;
-			int size = 0, len = 0;// i = 0;
-			ssize_t rdlen = 0;
-			//unsigned char decrypt[16];
-			//u32 **fw_buf =NULL; 
-			//struct kstat stat;
-		
-		
-			AICWFDBG(LOGINFO, "%s: file exist in\n", __func__);
-			path = __getname();
-			if (!path) 
-			{
-				return -1;
-			}
-			len = snprintf(path, FW_PATH_MAX_LEN_RF, "%s/%s", aic_fw_path, FW_RF_CALIB_FILE);
-			AICWFDBG(LOGINFO, "%s: path=%s\n", __func__,path);
-
-			if (len >= FW_PATH_MAX_LEN_RF) 
-			{
-				AICWFDBG(LOGERROR, "%s: %s file's path too long\n", __func__, FW_RF_CALIB_FILE);
-				__putname(path);
-				return -2;
-			}
-
-			fp = filp_open(path, O_RDONLY, 0);
-			if (IS_ERR_OR_NULL(fp)) 
-			{
-				AICWFDBG(LOGERROR, "%s: %s file failed to open\n", __func__, FW_RF_CALIB_FILE);
-				__putname(path);
-				fp = NULL;
-				return -3;
-			}
-
-			//vfs_stat(path, &stat);
-			size =(int)fp->f_inode->i_size;
-			AICWFDBG(LOGINFO, "%s: file is %d bytes\n", __func__,size);
-			buffer = vmalloc(size);
-			if (!buffer) 
-			{
-				__putname(path);
-				filp_close(fp, NULL);
-				fp = NULL;
-				return -4;
-			}
-
-		#if LINUX_VERSION_CODE > KERNEL_VERSION(4, 13, 16)
-			rdlen = kernel_read(fp, buffer, size, &fp->f_pos);
-		#else
-			rdlen = kernel_read(fp, fp->f_pos, buffer, size);
-		#endif
-			//rwnx_data_dump("cal_res.res_data",buffer,size);
-			
-			if (size != rdlen) 
-			{
-			   AICWFDBG(LOGERROR, "%s: %s file rdlen invalid %d\n", __func__, FW_RF_CALIB_FILE, (int)rdlen);
-			   __putname(path);
-			   filp_close(fp, NULL);
-			   fp = NULL;
-			   vfree(buffer);
-			   buffer = NULL;
-			   return -5;
-			}
-			
-			if (rdlen > 0) 
-			{
-			   fp->f_pos += rdlen;
-			}
-			
-			__putname(path);
-			filp_close(fp, NULL);
-			fp = NULL;
-
-			if(rdlen == sizeof(rf_calib_req->cal_res.res_data))
-			{
-				memcpy((u8 *)rf_calib_req->cal_res.res_data,buffer,rdlen);
-				//SET Demo
-				rf_calib_req->cal_res.magic_num = DRIVER_SET_WIFI_CALRES_MAGIC_NUM;
-				rf_calib_req->cal_res.info_flag = 0x4F;
-				rf_calib_req->cal_res.calib_flag = 0x00;
-				// before req, write testmode rf calib reg->cal res.res_data[], data read from file 	
-			}
-			else
-			{
-				AICWFDBG(LOGERROR, "%s: %s file rdlen %d is not equal rf_calib_req \n", __func__, FW_RF_CALIB_FILE, (int)rdlen);
-				vfree(buffer);
-				return -6;
-			}
-			vfree(buffer);
-		}
-		else
-#endif
-#ifdef RF_WRITE_FILE_GKI
-		error = rwnx_plat_rf_file_load_8800d80x2(rwnx_hw, rf_calib_req);
-		if (error)
+#if defined(RF_WRITE_FILE_GKI) || defined(RF_WRITE_FILE)
+		request_calibration = rwnx_plat_rf_file_load_8800d80x2(rwnx_hw, rf_calib_req) != 0;
+		if (request_calibration)
 #endif
 		{
-			AICWFDBG(LOGINFO, "%s: file not exist in\n", __func__);
-			//GET Demo
+			AICWFDBG(LOGINFO, "No usable RF cache, requesting firmware calibration\n");
 			rf_calib_req->cal_res.magic_num = DRIVER_GET_WIFI_CALRES_MAGIC_NUM;
 			rf_calib_req->cal_res.info_flag = 0x00;
 			rf_calib_req->cal_res.calib_flag = 0x4F;
-			// after req, read mm_set_rf_calib_cfm.cal_res.res data[]
-			// save the data into file		
 		}
-		/* Send the MM_SET_RF_CALIB_REQ message to UMAC FW */
-		error = rwnx_send_msg(rwnx_hw, rf_calib_req, 1, MM_SET_RF_CALIB_CFM, &cfm2);
+		error = rwnx_send_msg(rwnx_hw, rf_calib_req, 1, MM_SET_RF_CALIB_CFM, &reply);
+		if (error)
+			return error;
+		if (!reply.received) {
+			AICWFDBG(LOGERROR, "Missing or malformed D80X2 RF confirmation\n");
+			return -EPROTO;
+		}
+		AICWFDBG(LOGINFO, "D80X2 RF confirmation: %u bytes\n", reply.received);
 
 #ifdef RF_WRITE_FILE
-		if(is_file_exist_rf(FW_RF_CALIB_FILE) != 1)
+		if (reply.received == sizeof(*cfm2) && is_file_exist_rf(FW_RF_CALIB_FILE) != 1)
 		{	
 			void *buffer = NULL;
-			int buf_len = sizeof(cfm2.cal_res.res_data);
+			int buf_len = sizeof(cfm2->cal_res.res_data);
 			
 			AICWFDBG(LOGINFO, "%s: file not exist in2,buf_len=%d\n", __func__,buf_len);
 			buffer = vmalloc(buf_len);
@@ -1376,33 +1161,29 @@ int rwnx_send_rf_calib_req(struct rwnx_hw *rwnx_hw, struct mm_set_rf_calib_cfm *
 			{
 				return -4;
 			}
-			memcpy(buffer,cfm2.cal_res.res_data,buf_len);
+			memcpy(buffer, cfm2->cal_res.res_data, buf_len);
 			//rwnx_data_dump("cal_res.res_data",buffer,buf_len);
 			rwnx_rf_write_file(buffer,buf_len);
 			vfree(buffer);
 		}
 #endif
 #ifdef RF_WRITE_FILE_GKI
-		if(is_file_exist_rf(rwnx_hw, FW_RF_CALIB_FILE) != 1)
-		{	
-			rwnx_hw->rf_calib_buffer_len = sizeof(cfm2.cal_res.res_data);
-			
-			AICWFDBG(LOGINFO, "%s: file not exist in2,buf_len=%d\n", __func__, rwnx_hw->rf_calib_buffer_len);
-			rwnx_hw->rf_calib_buffer = vmalloc(rwnx_hw->rf_calib_buffer_len);
-			if (!rwnx_hw->rf_calib_buffer) 
-			{
-				return -4;
-			}
-			memcpy(rwnx_hw->rf_calib_buffer,cfm2.cal_res.res_data,rwnx_hw->rf_calib_buffer_len);
-			//rwnx_data_dump("cal_res.res_data",rwnx_hw->rf_calib_buffer,rwnx_hw->rf_calib_buffer_len);
-			//rwnx_rf_write_file(rf_calib_buffer,rf_calib_buffer_len);
-			//vfree(buffer);
+		if (request_calibration && reply.received == sizeof(*cfm2)) {
+			spin_lock_bh(&rwnx_hw->rf_calib_lock);
+			memcpy(rwnx_hw->rf_calib_buffer, cfm2->cal_res.res_data,
+			       sizeof(rwnx_hw->rf_calib_buffer));
+			rwnx_hw->rf_calib_generation++;
+			rwnx_hw->rf_calib_sending = false;
+			rwnx_hw->rf_calib_ready = true;
+			spin_unlock_bh(&rwnx_hw->rf_calib_lock);
+		} else if (request_calibration) {
+			AICWFDBG(LOGINFO, "RF confirmation has gain addresses only, no cache\n");
 		}
 #endif
-		cfm->rxgain_24g_addr	= 	cfm2.rxgain_24g_addr;
-    	cfm->rxgain_5g_addr 	= 	cfm2.rxgain_5g_addr;
-    	cfm->txgain_24g_addr 	= 	cfm2.txgain_24g_addr;
-    	cfm->txgain_5g_addr		=	cfm2.txgain_5g_addr;	
+		cfm->rxgain_24g_addr = cfm2->rxgain_24g_addr;
+		cfm->rxgain_5g_addr = cfm2->rxgain_5g_addr;
+		cfm->txgain_24g_addr = cfm2->txgain_24g_addr;
+		cfm->txgain_5g_addr = cfm2->txgain_5g_addr;
 	}
 	else
 	{

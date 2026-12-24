@@ -28,13 +28,12 @@ struct aicwf_bus {
     void *cmd_buf;int bustx_trgg,busrx_trgg,busirq_trgg;
     struct task_struct *bustx_thread,*busrx_thread,*busirq_thread;
 };
-static struct {bool enabled;} platform={true}, *g_rwnx_plat=&platform;
 static struct aicwf_bus bus;
 static struct aic_sdio_dev sdio;
 static struct device dev;
 static struct rwnx_hw hw;
 static struct task_struct tasks[3];
-static int created,fail_at,allocated,platform_frees;
+static int created,fail_at,allocated;
 static bool stopped,fail_alloc;
 static void *kzalloc(size_t size,int flags) {
     if(fail_alloc)return NULL;
@@ -60,30 +59,29 @@ static int kthread_stop(struct task_struct *t) {
     int *done=t->kind==0?&bus.bustx_trgg:t->kind==1?&bus.busrx_trgg:&bus.busirq_trgg;
     assert(*done==1);t->live=false;return 0;
 }
-static void rwnx_platform_deinit(struct rwnx_hw *h) {
-    assert(h==&hw && stopped);
-    for(int i=0;i<3;i++)assert(!tasks[i].live);
-    assert(platform_frees++==0);
-}
+/* SDIO bus init leaves partial-start unwind to aicwf_sdio_release();
+ * aicwf_bus_deinit() joins workers and frees cmd_buf without freeing rwnx_hw. */
 /* PRODUCTION_FUNCTIONS */
 static void setup(void) {
     assert(!allocated);memset(&bus,0,sizeof(bus));memset(&sdio,0,sizeof(sdio));
-    memset(tasks,0,sizeof(tasks));created=fail_at=platform_frees=0;
+    memset(tasks,0,sizeof(tasks));created=fail_at=0;
     stopped=fail_alloc=false;bus.bus_priv.sdio=&sdio;sdio.bus_if=&bus;
     sdio.rwnx_hw=&hw;sdio.oob_enable=true;
 }
 static void cleaned(void) {
     assert(!allocated && !bus.cmd_buf && !bus.bustx_thread && !bus.busrx_thread && !bus.busirq_thread);
     for(int i=0;i<3;i++)assert(!tasks[i].live);
-    assert(platform_frees==1 && !sdio.rwnx_hw);
-    aicwf_bus_deinit(&dev);assert(platform_frees==1); /* nested failure cleanup */
+    assert(sdio.rwnx_hw==&hw);
+    aicwf_bus_deinit(&dev);assert(sdio.rwnx_hw==&hw); /* idempotent nested cleanup */
 }
 int main(void) {
     for(int i=1;i<=3;i++) {
         setup();fail_at=i;assert(aicwf_bus_init(0,&dev)==-EAGAIN);
-        assert(created==i);cleaned();
+        assert(created==i);
+        aicwf_bus_deinit(&dev);cleaned();
     }
-    setup();fail_alloc=true;assert(aicwf_bus_init(0,&dev)==-ENOMEM);assert(!created);cleaned();
+    setup();fail_alloc=true;assert(aicwf_bus_init(0,&dev)==-ENOMEM);assert(!created);
+    aicwf_bus_deinit(&dev);cleaned();
     for(int oob=0;oob<=1;oob++) {
         setup();sdio.oob_enable=oob;assert(!aicwf_bus_init(0,&dev));
         assert(created==(oob?3:2) && allocated==1 && !stopped);

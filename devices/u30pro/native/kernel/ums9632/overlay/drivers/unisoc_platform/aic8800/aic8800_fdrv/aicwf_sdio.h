@@ -123,6 +123,7 @@ struct aic_sdio_dev {
     unsigned long recovery_since;
     unsigned int recovery_burst;
 	struct rwnx_hw *rwnx_hw;
+	bool stopping;
 	struct sdio_func *func;
 	struct sdio_func *func2;
 	struct device *dev;
@@ -202,7 +203,7 @@ int aicwf_sdio_recv_pkt(struct aic_sdio_dev *sdiodev, struct rx_buff *rxbbuf, u3
 int aicwf_sdio_recv_pkt(struct aic_sdio_dev *sdiodev, struct sk_buff *skbbuf, u32 size);
 #endif
 int aicwf_sdio_send_pkt(struct aic_sdio_dev *sdiodev, u8 *buf, uint count);
-void *aicwf_sdio_bus_init(struct aic_sdio_dev *sdiodev);
+int aicwf_sdio_bus_init(struct aic_sdio_dev *sdiodev);
 void aicwf_sdio_release(struct aic_sdio_dev *sdiodev);
 void aicwf_sdio_exit(void);
 void aicwf_sdio_register(void);
@@ -218,16 +219,16 @@ int aicwf_sdio_send(struct aicwf_tx_priv *tx_priv, u8 txnow);
 int aicwf_sdio_aggr_send(struct aicwf_tx_priv *tx_priv);
 void aicwf_sdio_aggrbuf_reset(struct aicwf_tx_priv *tx_priv);
 extern void aicwf_hostif_ready(void);
-extern void aicwf_hostif_fail(void);
+extern void aicwf_hostif_fail(int err);
 #ifdef CONFIG_PLATFORM_AMLOGIC
 extern void extern_wifi_set_enable(int is_on);
 extern void sdio_reinit(void);
 #endif /*CONFIG_PLATFORM_AMLOGIC*/
 uint8_t crc8_ponl_107(uint8_t *p_buffer, uint16_t cal_size);
 #ifdef CONFIG_AIC_POWER_RESET
-void do_fdrv_sdio_recovery(void);
+int do_fdrv_sdio_recovery(void);
 #endif
-int rwnx_register_hostwake_irq(struct device *dev);
+int rwnx_register_hostwake_irq(struct aic_sdio_dev *sdiodev);
 int rwnx_unregister_hostwake_irq(struct device *dev);
 
 #endif /* AICWF_SDIO_SUPPORT */
