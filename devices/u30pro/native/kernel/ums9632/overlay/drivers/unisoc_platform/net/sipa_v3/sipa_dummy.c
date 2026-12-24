@@ -287,9 +287,6 @@ static void sipa_dummy_set_bootts(struct sipa_dummy *dummy,
 	case SIPA_DUMMY_TS_NAPI_RESCHEDULE:
 		ring->last_napi_reschedule = cur_ts;
 		break;
-	case SIPA_DUMMY_TS_IRQ_TRIGGER:
-		ring->last_irq_trigger = cur_ts;
-		break;
 	default:
 		break;
 	}
@@ -312,9 +309,16 @@ static int sipa_dummy_rx_clean(struct sipa_dummy *dummy, int budget,
 		if (unlikely(ret1)) {
 			if (ret1 == -EINVAL)
 				stats->rx_errors++;
-			if (ret1 == -ENODATA)
-				sipa_dummy_set_bootts(dummy,
-						      SIPA_DUMMY_TS_RD_EMPTY);
+			if (ret1 == -ENODATA) {
+				struct sipa_skb_receiver *r = sipa_get_ctrl_pointer()->receiver;
+				struct sipa_skb_array *q = r->fill_array[fifoid];
+
+				if (smp_load_acquire(&q->needs_reset))
+					atomic_inc(&q->fault_skips);
+				else if (!smp_load_acquire(&r->suspended) &&
+					 sipa_nic_check_recv_queue_empty(fifoid))
+					sipa_dummy_set_bootts(dummy, SIPA_DUMMY_TS_RD_EMPTY);
+			}
 			break;
 		}
 
@@ -364,33 +368,52 @@ static int sipa_dummy_rx_clean(struct sipa_dummy *dummy, int budget,
 
 static int sipa_dummy_rx_poll(struct napi_struct *napi, int budget)
 {
-	int pkts, num;
+	int pkts, num, ret;
 	struct sipa_dummy_ring *ring = container_of(napi,
 						    struct sipa_dummy_ring,
 						    napi);
 	struct sipa_dummy *dummy = netdev_priv(ring->ndev);
+	struct sipa_skb_receiver *receiver = sipa_get_ctrl_pointer()->receiver;
+	int chan = ring->fifoid;
 
-	sipa_nic_switch_core(ring->fifoid);
-	num = sipa_nic_sync_recv_pkts(budget, ring->fifoid);
-	pkts = sipa_dummy_rx_clean(dummy, num, napi, ring->fifoid);
-	sipa_nic_add_tx_fifo_rptr(pkts, ring->fifoid);
-	sipa_nic_update_need_fill_cnt(pkts, ring->fifoid);
-
-	sipa_recv_wake_up();
-	if (pkts >= budget)
-		return budget;
-
-	sipa_dummy_set_bootts(dummy, SIPA_DUMMY_TS_NAPI_COMPLETE);
-	napi_complete(napi);
-
-	if (!sipa_nic_check_recv_queue_empty(ring->fifoid)) {
-		/* not empty again, need re-schedule,
-		 * otherwise might stop rcv in a low possibility
-		 */
-		sipa_dummy_set_bootts(dummy, SIPA_DUMMY_TS_NAPI_RESCHEDULE);
-		napi_schedule(napi);
+	if (!budget)
+		return 0;
+	if (!sipa_rx_enter(receiver, chan)) {
+		if (chan >= 0 && chan < SIPA_RECV_QUEUES_MAX &&
+		    smp_load_acquire(&receiver->fill_array[chan]->needs_reset))
+			atomic_inc(&receiver->fill_array[chan]->fault_skips);
+		napi_complete(napi);
+		/* Pair a missed IRQ with reopening admission during completion. */
+		if (sipa_rx_enter(receiver, chan)) {
+			if (!sipa_nic_check_recv_queue_empty(chan))
+				napi_schedule(napi);
+			sipa_rx_exit(receiver);
+		}
+		return 0;
 	}
 
+	sipa_nic_switch_core(chan);
+	num = sipa_nic_sync_recv_pkts(budget, chan);
+	pkts = sipa_dummy_rx_clean(dummy, num, napi, chan);
+	if (pkts) {
+		ret = sipa_nic_add_tx_fifo_rptr(pkts, chan);
+		if (ret)
+			sipa_rx_fault(receiver, chan, SIPA_RX_FAULT_TX_RP_FAILED, pkts, ret, NULL);
+		else
+			sipa_nic_update_need_fill_cnt(pkts, chan);
+	}
+
+	sipa_recv_wake_up();
+	if (pkts < budget) {
+		sipa_dummy_set_bootts(dummy, SIPA_DUMMY_TS_NAPI_COMPLETE);
+		napi_complete(napi);
+		if (!smp_load_acquire(&receiver->fill_array[chan]->needs_reset) &&
+		    !sipa_nic_check_recv_queue_empty(chan)) {
+			sipa_dummy_set_bootts(dummy, SIPA_DUMMY_TS_NAPI_RESCHEDULE);
+			napi_schedule(napi);
+		}
+	}
+	sipa_rx_exit(receiver);
 	return pkts;
 }
 
@@ -518,26 +541,42 @@ bool sipa_dummy_set_rps_cpus(u8 rps_cpus)
 EXPORT_SYMBOL(sipa_dummy_set_rps_cpus);
 #endif
 
-/* for sipa to invoke */
-irqreturn_t sipa_dummy_recv_trigger(unsigned int cur_cpu)
+static irqreturn_t sipa_dummy_schedule_rx(unsigned int chan, bool rekick)
 {
-	int err = 0;
+	struct sipa_skb_array *q;
+	struct sipa_dummy_ring *ring;
 	struct sipa_dummy *dummy;
 
+	if (chan >= SIPA_RECV_QUEUES_MAX)
+		return IRQ_NONE;
 	if (!dummy_dev) {
 		if (__ratelimit(&rlimit_dummy))
 			pr_err("dummy device not register yet");
-		err = -ENODEV;
-		goto err_exit;
+		return IRQ_NONE;
 	}
 
 	dummy = netdev_priv(dummy_dev);
-	sipa_dummy_set_bootts(dummy, SIPA_DUMMY_TS_IRQ_TRIGGER);
-	dummy->rings[cur_cpu].fifoid = cur_cpu;
-	napi_schedule(&dummy->rings[cur_cpu].napi);
+	ring = &dummy->rings[chan];
+	q = sipa_get_ctrl_pointer()->receiver->fill_array[chan];
+	if (rekick)
+		WRITE_ONCE(q->last_rekick_trigger, ktime_get_boottime());
+	else
+		WRITE_ONCE(ring->last_irq_trigger, ktime_get_boottime());
+	/* Sample only. napi_schedule() still arbitrates competing triggers. */
+	if (test_bit(NAPI_STATE_SCHED, &ring->napi.state))
+		atomic_inc(&q->trigger_already_scheduled);
+	napi_schedule(&ring->napi);
+	return IRQ_HANDLED;
+}
 
-err_exit:
-	return err >= 0 ? IRQ_HANDLED : IRQ_NONE;
+void sipa_dummy_recv_rekick(unsigned int chan)
+{
+	sipa_dummy_schedule_rx(chan, true);
+}
+
+irqreturn_t sipa_dummy_recv_trigger(unsigned int chan)
+{
+	return sipa_dummy_schedule_rx(chan, false);
 }
 EXPORT_SYMBOL(sipa_dummy_recv_trigger);
 
@@ -659,8 +698,16 @@ static int sipa_dummy_debug_show(struct seq_file *m, void *v)
 			   dummy->rings[i].last_napi_reschedule);
 		seq_printf(m, "last_napi_complete\t%llu\n",
 			   dummy->rings[i].last_napi_complete);
-		seq_printf(m, "last_irq_trigger\t%llu\n",
-			   dummy->rings[i].last_irq_trigger);
+	}
+
+	seq_puts(m, "Queue List:\n");
+	for (i = 0; i < SIPA_RECV_QUEUES_MAX; i++) {
+		struct sipa_skb_array *q = sipa_get_ctrl_pointer()->receiver->fill_array[i];
+
+		seq_printf(m, "Queue%d: last_irq_trigger=%llu last_rekick_trigger=%llu trigger_already_scheduled=%d fault_skips=%d\n",
+			   i, READ_ONCE(dummy->rings[i].last_irq_trigger),
+			   READ_ONCE(q->last_rekick_trigger),
+			   atomic_read(&q->trigger_already_scheduled), atomic_read(&q->fault_skips));
 	}
 
 	seq_puts(m, "Dev List:\n");
@@ -809,6 +856,7 @@ static void sipa_dummy_ndev_init(struct net_device *ndev)
 
 	for (i = 0; i < SIPA_DUMMY_MAX_CPUS; i++) {
 		dummy->rings[i].ndev = dummy->ndev;
+		dummy->rings[i].fifoid = i;
 		netif_napi_add(ndev, &dummy->rings[i].napi,
 			       sipa_dummy_rx_poll);
 		dummy->rings[i].last_read_empty = 0;

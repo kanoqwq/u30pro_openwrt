@@ -445,7 +445,7 @@ static int ipa_phy_update_tx_fifo_wptr(void __iomem *fifo_base,
 
 	fifo_reg_addr = fifo_base + IPA_COMMON_TX_FIFO_WR_INIT;
 
-	if (tmp > 0xFFFF)
+	if (wptr > 0xFFFF)
 		return -EINVAL;
 
 	tmp = readl_relaxed(fifo_reg_addr);
@@ -504,7 +504,7 @@ static int ipa_phy_update_tx_fifo_rptr(void __iomem *fifo_base,
 
 	fifo_reg_addr = fifo_base + IPA_COMMON_TX_FIFO_RD;
 
-	if (tmp > 0xFFFF)
+	if (rptr > 0xFFFF)
 		return -EINVAL;
 
 	tmp = readl_relaxed(fifo_reg_addr);
@@ -1281,29 +1281,38 @@ static int ipa_cmn_fifo_phy_open(enum sipa_cmn_fifo_index id,
 		return 0;
 	}
 
-	ipa_phy_set_rx_fifo_total_depth(ipa_term_fifo->fifo_reg_base,
-					ipa_term_fifo->rx_fifo.depth);
-	ipa_phy_set_rx_fifo_addr(ipa_term_fifo->fifo_reg_base,
-				 ipa_term_fifo->rx_fifo.fifo_base_addr_l,
-				 ipa_term_fifo->rx_fifo.fifo_base_addr_h);
+	/* A lost AP context must be quiescent before the first pointer write. */
+	if (id >= SIPA_FIFO_MAP0_OUT && id <= SIPA_FIFO_MAP7_OUT &&
+	    ipa_phy_stop_receive(ipa_term_fifo->fifo_reg_base))
+		return -EIO;
 
-	ipa_phy_set_tx_fifo_total_depth(ipa_term_fifo->fifo_reg_base,
-					ipa_term_fifo->tx_fifo.depth);
-	ipa_phy_set_tx_fifo_addr(ipa_term_fifo->fifo_reg_base,
-				 ipa_term_fifo->tx_fifo.fifo_base_addr_l,
-				 ipa_term_fifo->tx_fifo.fifo_base_addr_h);
+	if (ipa_phy_set_rx_fifo_total_depth(ipa_term_fifo->fifo_reg_base,
+					    ipa_term_fifo->rx_fifo.depth) ||
+	    ipa_phy_set_rx_fifo_addr(ipa_term_fifo->fifo_reg_base,
+				     ipa_term_fifo->rx_fifo.fifo_base_addr_l,
+				     ipa_term_fifo->rx_fifo.fifo_base_addr_h) ||
+	    ipa_phy_set_tx_fifo_total_depth(ipa_term_fifo->fifo_reg_base,
+					    ipa_term_fifo->tx_fifo.depth) ||
+	    ipa_phy_set_tx_fifo_addr(ipa_term_fifo->fifo_reg_base,
+				     ipa_term_fifo->tx_fifo.fifo_base_addr_l,
+				     ipa_term_fifo->tx_fifo.fifo_base_addr_h))
+		return -EIO;
 
 	ipa_phy_set_cur_term_num(ipa_term_fifo->fifo_reg_base,
 				 ipa_term_fifo->src);
 	ipa_phy_set_dst_term_num(ipa_term_fifo->fifo_reg_base,
 				 ipa_term_fifo->dst);
 
-	ipa_phy_update_rx_fifo_rptr(ipa_term_fifo->fifo_reg_base, 0);
-	ipa_phy_update_rx_fifo_wptr(ipa_term_fifo->fifo_reg_base, 0);
-	ipa_phy_update_tx_fifo_rptr(ipa_term_fifo->fifo_reg_base, 0);
-	ipa_phy_update_tx_fifo_wptr(ipa_term_fifo->fifo_reg_base, 0);
+	if (ipa_phy_update_rx_fifo_rptr(ipa_term_fifo->fifo_reg_base, 0) ||
+	    ipa_phy_update_rx_fifo_wptr(ipa_term_fifo->fifo_reg_base, 0) ||
+	    ipa_phy_update_tx_fifo_rptr(ipa_term_fifo->fifo_reg_base, 0) ||
+	    ipa_phy_update_tx_fifo_wptr(ipa_term_fifo->fifo_reg_base, 0))
+		return -EIO;
 
-	ipa_phy_clear_stop_receive(ipa_term_fifo->fifo_reg_base);
+	/* Keep AP RX stopped until all reopened queues have been published. */
+	if (id < SIPA_FIFO_MAP0_OUT &&
+	    ipa_phy_clear_stop_receive(ipa_term_fifo->fifo_reg_base))
+		return -EIO;
 
 	ipa_term_fifo->rx_fifo.rd = 0;
 	ipa_term_fifo->rx_fifo.wr = 0;
@@ -2129,19 +2138,19 @@ static int ipa_cmn_fifo_phy_add_tx_fifo_rptr(enum sipa_cmn_fifo_index id,
 					     u32 tx_rd)
 {
 	struct sipa_cmn_fifo_cfg_tag *fifo_cfg;
+	u32 next;
 
 	if (unlikely(id >= SIPA_FIFO_MAX))
 		return -EINVAL;
 
 	fifo_cfg = b + id;
-	fifo_cfg->tx_fifo.rd = (fifo_cfg->tx_fifo.rd + tx_rd) &
-		PTR_MASK(fifo_cfg->tx_fifo.depth);
-	if (ipa_phy_update_tx_fifo_rptr(fifo_cfg->fifo_reg_base,
-					fifo_cfg->tx_fifo.rd)) {
+	next = (fifo_cfg->tx_fifo.rd + tx_rd) & PTR_MASK(fifo_cfg->tx_fifo.depth);
+	if (ipa_phy_update_tx_fifo_rptr(fifo_cfg->fifo_reg_base, next)) {
 		pr_err("update tx fifo rptr fail !!!\n");
 		return -EINVAL;
 	}
 
+	fifo_cfg->tx_fifo.rd = next;
 	return 0;
 }
 
@@ -2177,21 +2186,20 @@ static int ipa_cmn_fifo_phy_add_rx_fifo_wptr(enum sipa_cmn_fifo_index id,
 					     u32 index)
 {
 	struct sipa_cmn_fifo_cfg_tag *fifo_cfg;
+	u32 next;
+	int ret;
 
 	if (unlikely(id >= SIPA_FIFO_MAX))
 		return -EINVAL;
 
-	/* Ensure that data copy completion before we update rptr/wptr */
-	smp_wmb();
 	fifo_cfg = b + id;
-	fifo_cfg->rx_fifo.wr = (fifo_cfg->rx_fifo.wr + index) &
-		PTR_MASK(fifo_cfg->rx_fifo.depth);
-	if (ipa_phy_update_rx_fifo_wptr(fifo_cfg->fifo_reg_base,
-					fifo_cfg->rx_fifo.wr)) {
-		pr_err("update rx fifo wptr fail !!!\n");
-		return -EIO;
-	}
-
+	next = (fifo_cfg->rx_fifo.wr + index) & PTR_MASK(fifo_cfg->rx_fifo.depth);
+	/* Publish the software cursor only after the MMIO readback agrees. */
+	dma_wmb();
+	ret = ipa_phy_update_rx_fifo_wptr(fifo_cfg->fifo_reg_base, next);
+	if (ret)
+		return ret;
+	fifo_cfg->rx_fifo.wr = next;
 	return 0;
 }
 

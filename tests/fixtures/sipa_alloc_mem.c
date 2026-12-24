@@ -1,5 +1,6 @@
 /* Run the production page-pool allocator across devres failure/teardown. */
 #include <assert.h>
+#include <errno.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -53,14 +54,15 @@ static void list_add_tail(struct list_head *item,struct list_head *list) {
 }
 /* PRODUCTION_FUNCTION */
 int main(void) {
-    for(fault=0;fault<=3;fault++)for(u32 order=0;order<=2;order++)for(int head=0;head<2;head++) {
+    const int expected[]={0,-ENOMEM,-ENOMEM,-EIO};
+    for(fault=0;fault<=3;fault++)for(u32 order=0;order<=2;order++) {
         struct sipa_skb_array array={0};
         struct sipa_skb_receiver r={.dev=&r,.fill_array={&array}};
         pages=tracked=record_live=maps=added=at_head=0;
-        sipa_alloc_mem(&r,0,order,head);
+        assert(sipa_alloc_mem(&r,0,order)==expected[fault]);
         assert(maps==(fault==0 || fault==3));
         if(!fault) {
-            assert(pages==1 && tracked && record_live && added==1 && at_head==head);
+            assert(pages==1 && tracked && record_live && added==1 && !at_head);
             assert(array.mem_list.next==&record.list && record.size==(PAGE_SIZE<<order));
             assert(record.dma_addr==0x8000 && record.page==&pool);
             __free_pages(record.page,order);
@@ -69,7 +71,5 @@ int main(void) {
         if(tracked) { assert(record_live);devm_kfree(r.dev,&record); }
         assert(!tracked && !record_live && !pages);
     }
-    struct sipa_skb_receiver empty={0};
-    sipa_alloc_mem(&empty,0,0,false);
     return 0;
 }

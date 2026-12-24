@@ -24,6 +24,7 @@
 #include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/regmap.h>
+#include <linux/sprd_ums9632_product.h>
 #include <linux/io.h>
 #include <linux/cdev.h>
 #include <soc/unisoc/sipa.h>
@@ -39,13 +40,25 @@ static int sipa_dele_parse_dts_cfg(struct platform_device *pdev,
 {
 	int ret;
 	struct resource *resource;
+	struct device_node *np = pdev->dev.of_node;
+
+	/* Shared vendor_boot/dtbo on F50 Pro cannot carry a slot-only DT opt-in. */
+	if (sprd_ums9632_external_power_only() &&
+	    of_device_is_compatible(np, "sprd,orca-sipa-delegate") &&
+	    !of_property_present(np, "reg") &&
+	    !of_property_present(np, "reg-names") &&
+	    !of_property_present(np, "sprd,ul-fifo-depth") &&
+	    !of_property_present(np, "sprd,dl-fifo-depth")) {
+		dev_info(&pdev->dev, "F50 Pro: using CP message channel without local mappings\n");
+		return 0;
+	}
 
 	/* get modem IPA global register base  address */
 	resource = platform_get_resource_byname(pdev,
 						IORESOURCE_MEM,
 						"mem-base");
 	if (!resource) {
-		dev_err(&pdev->dev, "get resource failed for remote-base!\n");
+		dev_err(&pdev->dev, "get resource failed for mem-base!\n");
 		return -ENODEV;
 	}
 
@@ -57,7 +70,7 @@ static int sipa_dele_parse_dts_cfg(struct platform_device *pdev,
 						IORESOURCE_MEM,
 						"reg-base");
 	if (!resource) {
-		dev_err(&pdev->dev, "get resource failed for mapped-base!\n");
+		dev_err(&pdev->dev, "get resource failed for reg-base!\n");
 		return -ENODEV;
 	}
 
@@ -99,7 +112,7 @@ static int sipa_dele_plat_drv_probe(struct platform_device *pdev_p)
 
 	ret = sipa_dele_parse_dts_cfg(pdev_p, cfg);
 	if (ret)
-		dev_err(dev, "dts parsing failed\n");
+		return dev_err_probe(dev, ret, "dts parsing failed\n");
 
 	create_params.pdev = dev;
 	create_params.cfg = cfg;

@@ -337,12 +337,50 @@ struct sipa_skb_dma_addr_pair {
 	bool need_unmap;
 };
 
+enum sipa_rx_fault_reason {
+	SIPA_RX_FAULT_NONE,
+	SIPA_RX_FAULT_TX_NODE_NULL,
+	SIPA_RX_FAULT_SW_RING_EMPTY,
+	SIPA_RX_FAULT_DMA_MISMATCH,
+	SIPA_RX_FAULT_ZERO_SRC,
+	SIPA_RX_FAULT_DEQUEUE_EMPTY,
+	SIPA_RX_FAULT_RX_SYNC_SHORT,
+	SIPA_RX_FAULT_RX_WP_FAILED,
+	SIPA_RX_FAULT_TX_RP_FAILED,
+	SIPA_RX_FAULT_REBUILD_INVALID,
+	SIPA_RX_FAULT_STOP_CLEAR_FAILED,
+	SIPA_RX_FAULT_STOP_ROLLBACK_FAILED,
+};
+
+struct sipa_rx_hw {
+	u32 rx_wp, rx_rp, tx_wp, tx_rp;
+	u32 rx_filled, tx_filled;
+};
+
+struct sipa_rx_snapshot {
+	enum sipa_rx_fault_reason reason;
+	u32 queue, fifo_id, index;
+	int err_code, stop_ret;
+	u64 expected_dma, observed_dma, other_expected_dma;
+	u32 src, length, node_error;
+	u32 rp, wp, depth, rx_wr, tx_rd;
+	int need_fill_cnt, active;
+	bool suspended, power_flag;
+	u32 suspend_stage, enable_cnt;
+	struct sipa_rx_hw hw;
+};
+
 struct sipa_skb_array {
 	struct sipa_skb_dma_addr_pair *array;
 	u32 rp;
 	u32 wp;
 	u32 depth;
 	atomic_t need_fill_cnt;
+	bool needs_reset;
+	struct sipa_rx_snapshot fault; /* NONE until first fault, receiver->lock */
+	u64 last_rekick_trigger;
+	atomic_t trigger_already_scheduled;
+	atomic_t fault_skips;
 	struct list_head mem_list;
 };
 
@@ -404,8 +442,9 @@ struct sipa_skb_receiver {
 	u32 nic_cnt;
 	struct sipa_nic *nic_array[SIPA_NIC_MAX];
 
-	atomic_t check_suspend;
-	atomic_t check_flag;
+	bool suspended;
+	atomic_t active;
+	wait_queue_head_t idle;
 
 	wait_queue_head_t fill_recv_waitq;
 
@@ -981,10 +1020,19 @@ int sipa_sender_prepare_resume(struct sipa_skb_sender *sender);
 int sipa_receiver_prepare_suspend(struct sipa_skb_receiver *receiver);
 int sipa_receiver_prepare_resume(struct sipa_skb_receiver *receiver);
 
-void sipa_init_free_fifo(struct sipa_skb_receiver *receiver, u32 cnt,
+int sipa_init_free_fifo(struct sipa_skb_receiver *receiver, u32 cnt,
 			 enum sipa_cmn_fifo_index id);
 
-void sipa_reinit_recv_array(struct device *dev);
+bool sipa_rx_enter(struct sipa_skb_receiver *receiver, int chan);
+void sipa_rx_exit(struct sipa_skb_receiver *receiver);
+void sipa_rx_fault(struct sipa_skb_receiver *receiver, u32 chan,
+		   enum sipa_rx_fault_reason reason, u32 index, int err_code,
+		   const struct sipa_node_desc_tag *node);
+const char *sipa_rx_fault_name(enum sipa_rx_fault_reason reason);
+void sipa_rx_read_hw(struct sipa_plat_drv_cfg *ipa, u32 id, struct sipa_rx_hw *hw);
+void sipa_dummy_recv_rekick(unsigned int chan);
+bool sipa_receiver_faulted(struct sipa_skb_receiver *receiver);
+void sipa_destroy_skb_receiver(struct sipa_skb_receiver *receiver);
 
 struct sk_buff *sipa_recv_skb(struct sipa_skb_receiver *receiver,
 			      int *netid, u32 *src_id, u32 *dst_id, u32 index, int fifoid);

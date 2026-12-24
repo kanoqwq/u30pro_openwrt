@@ -191,32 +191,32 @@ static int sipa_init_fifo_reg_base(struct device *dev)
 	return 0;
 }
 
-static void sipa_backup_open_fifo_params(struct device *dev,
-					 enum sipa_cmn_fifo_index id,
-					 struct sipa_comm_fifo_params *attr,
-					 struct sipa_ext_fifo_params *ext_attr,
-					 bool force_sw_intr,
-					 sipa_hal_notify_cb cb,
-					 void *priv)
+int sipa_backup_open_fifo_params(struct device *dev,
+				enum sipa_cmn_fifo_index id,
+				struct sipa_comm_fifo_params *attr,
+				struct sipa_ext_fifo_params *ext_attr,
+				bool force_sw_intr,
+				sipa_hal_notify_cb cb,
+				void *priv)
 {
 	struct sipa_plat_drv_cfg *ipa = dev_get_drvdata(dev);
 	struct sipa_open_fifo_param *fifo_param = &ipa->fifo_param[id];
 
-	if (attr) {
+	if (attr && attr != fifo_param->attr) {
 		if (!fifo_param->attr) {
-			fifo_param->attr = kzalloc(sizeof(*attr), GFP_KERNEL);
+			fifo_param->attr = devm_kzalloc(dev, sizeof(*attr), GFP_KERNEL);
 			if (!fifo_param->attr)
-				return;
+				return -ENOMEM;
 		}
 		memcpy(fifo_param->attr, attr, sizeof(*attr));
 	}
 
-	if (ext_attr) {
+	if (ext_attr && ext_attr != fifo_param->ext_attr) {
 		if (!fifo_param->ext_attr) {
-			fifo_param->ext_attr = kzalloc(sizeof(*ext_attr),
+			fifo_param->ext_attr = devm_kzalloc(dev, sizeof(*ext_attr),
 						       GFP_KERNEL);
 			if (!fifo_param->ext_attr)
-				return;
+				return -ENOMEM;
 		}
 		memcpy(fifo_param->ext_attr, ext_attr, sizeof(*ext_attr));
 	}
@@ -225,6 +225,7 @@ static void sipa_backup_open_fifo_params(struct device *dev,
 	fifo_param->cb = cb;
 	fifo_param->priv = priv;
 	fifo_param->open_flag = true;
+	return 0;
 }
 
 static void sipa_remove_fifo_params(struct device *dev,
@@ -233,8 +234,8 @@ static void sipa_remove_fifo_params(struct device *dev,
 	struct sipa_plat_drv_cfg *ipa = dev_get_drvdata(dev);
 	struct sipa_open_fifo_param *fifo_param = &ipa->fifo_param[id];
 
-	kfree(fifo_param->attr);
-	kfree(fifo_param->ext_attr);
+	devm_kfree(dev, fifo_param->attr);
+	devm_kfree(dev, fifo_param->ext_attr);
 	fifo_param->attr = NULL;
 	fifo_param->ext_attr = NULL;
 
@@ -359,8 +360,10 @@ int sipa_hal_open_cmn_fifo(struct device *dev,
 		 fifo_cfg[fifo].is_pam,
 		 fifo_cfg[fifo].is_recv);
 
-	sipa_backup_open_fifo_params(dev, fifo, pa, ext_attr, force_intr,
-				     cb, priv);
+	ret = sipa_backup_open_fifo_params(dev, fifo, pa, ext_attr, force_intr,
+					   cb, priv);
+	if (ret)
+		return ret;
 
 	if (fifo_cfg[fifo].tx_fifo.in_iram) {
 		if (!kfifo_initialized(&fifo_cfg[fifo].tx_priv_fifo)) {
@@ -399,7 +402,9 @@ int sipa_hal_open_cmn_fifo(struct device *dev,
 	if (!ipa->enable_cnt)
 		return -EIO;
 
-	ipa->fifo_ops.open(fifo, fifo_cfg, NULL);
+	ret = ipa->fifo_ops.open(fifo, fifo_cfg, NULL);
+	if (ret)
+		return ret;
 	if (fifo_cfg[fifo].is_pam) {
 		fifo_ops->set_hw_intr_thres(fifo, fifo_cfg, 1,
 					    pa->tx_intr_threshold);
@@ -475,32 +480,14 @@ int sipa_hal_config_irq_affinity(int channel, int dst_cpu)
 	return 0;
 }
 
-static int sipa_hal_resume_cmn_fifo_ptr(struct device *dev,
-					enum sipa_cmn_fifo_index id)
-{
-	u32 depth;
-	struct sipa_plat_drv_cfg *ipa = dev_get_drvdata(dev);
-	struct sipa_cmn_fifo_cfg_tag *fifo_cfg = ipa->cmn_fifo_cfg;
-
-	switch (id) {
-	case SIPA_FIFO_MAP0_OUT ... SIPA_FIFO_MAP7_OUT:
-		depth = fifo_cfg[id].rx_fifo.depth;
-		sipa_init_free_fifo(ipa->receiver, depth, id);
-		if (ipa->receiver)
-			sipa_reinit_recv_array(dev);
-		break;
-	default:
-		break;
-	}
-
-	return 0;
-}
-
 int sipa_hal_resume_cmn_fifo(struct device *dev)
 {
-	int i;
+	int i, ret;
 	struct sipa_open_fifo_param *iter;
 	struct sipa_plat_drv_cfg *ipa = dev_get_drvdata(dev);
+
+	if (!ipa->receiver)
+		return -ENODEV;
 
 	for (i = 0; i < SIPA_FIFO_MAX; i++) {
 		iter = &ipa->fifo_param[i];
@@ -508,17 +495,24 @@ int sipa_hal_resume_cmn_fifo(struct device *dev)
 		if (!iter->open_flag)
 			continue;
 
-		if (ipa->fifo_ops.get_tx_depth(i, ipa->cmn_fifo_cfg))
+		if (ipa->cmn_fifo_cfg[i].state &&
+		    ipa->fifo_ops.get_tx_depth(i, ipa->cmn_fifo_cfg))
 			continue;
 
 		ipa->cmn_fifo_cfg[i].state = false;
-		sipa_hal_open_cmn_fifo(dev, i, iter->attr,
-				       iter->ext_attr, iter->force_sw_intr,
-				       iter->cb, iter->priv);
-		sipa_hal_resume_cmn_fifo_ptr(dev, i);
+		ret = sipa_hal_open_cmn_fifo(dev, i, iter->attr, iter->ext_attr,
+					     iter->force_sw_intr, iter->cb, iter->priv);
+		if (ret)
+			return ret;
+		if (i >= SIPA_FIFO_MAP0_OUT && i <= SIPA_FIFO_MAP7_OUT) {
+			ret = sipa_init_free_fifo(ipa->receiver,
+						  ipa->cmn_fifo_cfg[i].rx_fifo.depth, i);
+			if (ret)
+				return ret;
+		}
 	}
 
-	return 0;
+	return sipa_receiver_faulted(ipa->receiver) ? -EIO : 0;
 }
 
 bool sipa_hal_get_cmn_fifo_open_status(struct device *dev,
@@ -536,15 +530,9 @@ int sipa_hal_cmn_fifo_stop_recv(struct device *dev,
 				enum sipa_cmn_fifo_index fifo_id,
 				bool stop)
 {
-	u32 ret;
 	struct sipa_plat_drv_cfg *ipa = dev_get_drvdata(dev);
 
-	ret = ipa->fifo_ops.stop_recv(fifo_id, ipa->cmn_fifo_cfg, stop);
-
-	if (ret)
-		return 0;
-	else
-		return ret;
+	return ipa->fifo_ops.stop_recv(fifo_id, ipa->cmn_fifo_cfg, stop);
 }
 
 int sipa_hal_sync_node_from_tx_fifo(struct device *dev,
@@ -748,7 +736,7 @@ struct sipa_node_desc_tag *sipa_hal_get_rx_node_wptr(struct device *dev,
 	struct sipa_plat_drv_cfg *ipa = dev_get_drvdata(dev);
 	struct sipa_cmn_fifo_cfg_tag *fifo_cfg = ipa->cmn_fifo_cfg;
 
-	if (index > fifo_cfg[d].rx_fifo.depth) {
+	if (d >= SIPA_FIFO_MAX || index >= fifo_cfg[d].rx_fifo.depth) {
 		dev_err(dev, "fifo id %d num is too big %d\n", d, index);
 		return NULL;
 	}
@@ -764,7 +752,7 @@ struct sipa_node_desc_tag *sipa_hal_get_tx_node_rptr(struct device *dev,
 	struct sipa_plat_drv_cfg *ipa = dev_get_drvdata(dev);
 	struct sipa_cmn_fifo_cfg_tag *fifo_cfg = ipa->cmn_fifo_cfg;
 
-	if (index > fifo_cfg[d].tx_fifo.depth) {
+	if (d >= SIPA_FIFO_MAX || index >= fifo_cfg[d].tx_fifo.depth) {
 		dev_err(dev, "fifo id %d num is too big %d\n", d, index);
 		return NULL;
 	}

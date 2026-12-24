@@ -274,22 +274,41 @@ static const struct file_operations dynamic_alloc_skb_show_fops = {
 static int need_fill_cnt_show(struct seq_file *s, void *unused)
 {
 	struct sipa_plat_drv_cfg *ipa = s->private;
-	int tx, rx, i;
+	struct sipa_skb_receiver *r = ipa->receiver;
+	unsigned long flags;
+	int i;
 
 	for (i = 0; i < SIPA_RECV_QUEUES_MAX; i++) {
-		if (ipa->enable_cnt)
-			sipa_hal_get_cmn_fifo_filled_depth(ipa->dev,
-							   SIPA_FIFO_MAP0_OUT + i,
-							   &rx, &tx);
-		else
-			tx = rx = -1;
+		struct sipa_skb_array *q = r->fill_array[i];
+		u32 id = SIPA_FIFO_MAP0_OUT + i;
+		struct sipa_cmn_fifo_cfg_tag *cfg = &ipa->cmn_fifo_cfg[id];
+		struct sipa_rx_snapshot f;
+		struct sipa_rx_hw hw = {};
+		bool reset, enabled;
 
-		seq_printf(s, "------fifo-name: %s------\n",
-			   ipa->cmn_fifo_cfg[SIPA_FIFO_MAP0_OUT + i].fifo_name);
+		spin_lock_bh(&r->lock);
+		reset = q->needs_reset;
+		f = q->fault;
+		spin_unlock_bh(&r->lock);
+		spin_lock_irqsave(&ipa->enable_lock, flags);
+		enabled = ipa->enable_cnt > 0;
+		if (enabled)
+			sipa_rx_read_hw(ipa, id, &hw);
+		spin_unlock_irqrestore(&ipa->enable_lock, flags);
+
+		seq_printf(s, "------fifo-name: %s------\n", cfg->fifo_name);
 		seq_printf(s, "need_fill_cnt = %d, tx filled %d rx filled %d\n",
-			   atomic_read(&ipa->receiver->fill_array[i]->need_fill_cnt),
-				       tx, rx);
-		seq_puts(s, "\n");
+			   atomic_read(&q->need_fill_cnt), enabled ? (int)hw.tx_filled : -1,
+			   enabled ? (int)hw.rx_filled : -1);
+		seq_printf(s, "needs_reset=%u reason=%s rp=%u wp=%u depth=%u sw_rx_wr=%u sw_tx_rd=%u fault_expected_dma=%#llx fault_observed_dma=%#llx fault_other_dma=%#llx fault_src=%u fault_len=%u",
+			   (unsigned int)reset, sipa_rx_fault_name(f.reason), READ_ONCE(q->rp),
+			   READ_ONCE(q->wp), q->depth, READ_ONCE(cfg->rx_fifo.wr),
+			   READ_ONCE(cfg->tx_fifo.rd), f.expected_dma, f.observed_dma,
+			   f.other_expected_dma, f.src, f.length);
+		if (enabled)
+			seq_printf(s, " hw_rx_wp=%u hw_rx_rp=%u hw_tx_wp=%u hw_tx_rp=%u",
+				   hw.rx_wp, hw.rx_rp, hw.tx_wp, hw.tx_rp);
+		seq_puts(s, "\n\n");
 	}
 
 	return 0;

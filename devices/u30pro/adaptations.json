@@ -256,8 +256,8 @@
   },
   "kernel/ums9632/overlay/drivers/unisoc_platform/net/sipa_v3/sipa_priv.h": {
     "source_sha256": "170e0e051abc46288fd2825d334e3c75f7872576f469675d46677d1276f6c48b",
-    "sha256": "403c5b7c507d4d246cfcb72bfded578a9bb16243d700d185af2e9cc46329e8fd",
-    "reason": "Serialize per-NIC flow snapshots and netdev callbacks; revalidate live RM/FIFO causes after reordered hints, preserve grants completed before request_resource returns, gate close, and keep IRQ save flags local. Fix observed stopped TX queue with released resources; no polling, radio reset or forced power-on."
+    "sha256": "f3b17366059c2463a95a350d774fba874d9ba30eac855a8d333c1f5da1597d91",
+    "reason": "Serialize per-NIC flow snapshots and netdev callbacks; revalidate live RM/FIFO causes after reordered hints, preserve grants completed before request_resource returns, gate close, and keep IRQ save flags local. Fix observed stopped TX queue with released resources; no polling, radio reset or forced power-on. 2026-12-24: F50 Pro / U30 Pro SIPA R3P0 and thermal fixes: allow CP-only sipa_delegate when f50pro_external_power_only=1 without local mappings, avoid STOP_RECV=1 on AP MAP queues during idle suspend and resume rollback (R3P0 flushes 31-32 prefetched free descriptors with src=0, len=1664), add power-safe first-fault snapshot logging/debugfs/dummy queue telemetry, fix sipa_cmn_fifo_phy bounds typo and publish tx_fifo.rd after readback, and coalesce F50 Pro 124872 open-NTC logs."
   },
   "kernel/ums9632/overlay/drivers/unisoc_platform/net/sipa_v3/sipa_skb_send.c": {
     "source_sha256": "07ea3ab9f900c76c9dd3b60afe01904b965b5e5a65c93acdb5c8d26a30f0e57c",
@@ -281,8 +281,8 @@
   },
   "kernel/ums9632/overlay/drivers/unisoc_platform/thermal_sensor/u30pro_sprd_shell_thm.c": {
     "source_sha256": "68c7482bd49864a495a2c5c1b95528cf3ae3216a66d9ac635e371d6bb39769a9",
-    "sha256": "64c90ee71466857542fa0b1067aea272391fd51e624263b4df7ed351e9529a36",
-    "reason": "Quiet only WCN thermal read errors at the shell estimator debug level. Retain abnormal-temperature warnings, other sensor warnings, stock retry count, history and board-temperature fallback; do not change thermal protection."
+    "sha256": "abd41850e0e02044c8ab1d851d75f13b65f47d88135cf6b470c1dc5a721e549a",
+    "reason": "Quiet only WCN thermal read errors at the shell estimator debug level. Retain abnormal-temperature warnings, other sensor warnings, stock retry count, history and board-temperature fallback; do not change thermal protection. 2026-12-24: F50 Pro / U30 Pro SIPA R3P0 and thermal fixes: allow CP-only sipa_delegate when f50pro_external_power_only=1 without local mappings, avoid STOP_RECV=1 on AP MAP queues during idle suspend and resume rollback (R3P0 flushes 31-32 prefetched free descriptors with src=0, len=1664), add power-safe first-fault snapshot logging/debugfs/dummy queue telemetry, fix sipa_cmn_fifo_phy bounds typo and publish tx_fifo.rd after readback, and coalesce F50 Pro 124872 open-NTC logs."
   },
   "kernel/ums9632/overlay/include/linux/usb/sprd_tcpm.h": {
     "source_sha256": "2af08e768a2f152e9cd672dac207393ececeb9f98ed2d338dc08385e749091b2",
@@ -291,8 +291,8 @@
   },
   "kernel/ums9632/overlay/drivers/unisoc_platform/net/sipa_v3/sipa_skb_recv.c": {
     "source_sha256": "f59eadd3eae9ccf0db2d5e2ddb3b6c891aac497e0e3f179ed3f22a5d5c8c35af",
-    "sha256": "8447ce036d850cacac86d9b0084e0897a9fb1998f369e4ec3b3669269f9fdcc7",
-    "reason": "Balance skb/DMA ownership on failed receive replenishment and publish DMA buffers only after successful software-ring admission; retain the existing page-allocation guards, FIFO geometry and stock power policy. 2026-11-25: pooled RX pages include CPU-written skb_shared_info; use bidirectional page mappings and explicit CPU/device handoff on initial fill, page reuse and receive/error paths. Preserve single-use FROM_DEVICE mapping policy and existing publication failure handling; initial fill also tracks real buffer offsets and checks software-ring admission. Do not copy the mismatched DMA_TO_DEVICE sync from external 2d4c266. 2026-12-10: pair devm_kzalloc with devm_kfree on DMA mapping failure so device teardown cannot free the same record again (upstream PR #557)."
+    "sha256": "7c084e2564ba68202d5c6f572a83bd75479c35d4a6eb796af8a0a69734e69aa2",
+    "reason": "Balance skb/DMA ownership on failed receive replenishment and publish DMA buffers only after successful software-ring admission; retain the existing page-allocation guards, FIFO geometry and stock power policy. 2026-11-25: pooled RX pages include CPU-written skb_shared_info; use bidirectional page mappings and explicit CPU/device handoff on initial fill, page reuse and receive/error paths. Preserve single-use FROM_DEVICE mapping policy and existing publication failure handling; initial fill also tracks real buffer offsets and checks software-ring admission. Do not copy the mismatched DMA_TO_DEVICE sync from external 2d4c266. 2026-12-10: pair devm_kzalloc with devm_kfree on DMA mapping failure so device teardown cannot free the same record again (upstream PR #557). 2026-12-24: F50 Pro / U30 Pro SIPA R3P0 and thermal fixes: allow CP-only sipa_delegate when f50pro_external_power_only=1 without local mappings, avoid STOP_RECV=1 on AP MAP queues during idle suspend and resume rollback (R3P0 flushes 31-32 prefetched free descriptors with src=0, len=1664), add power-safe first-fault snapshot logging/debugfs/dummy queue telemetry, fix sipa_cmn_fifo_phy bounds typo and publish tx_fifo.rd after readback, and coalesce F50 Pro 124872 open-NTC logs."
   },
   "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/Kconfig": {
     "source_sha256": "6c1c6e0f9b30d20141e7c8346715aa096bf966280ecec4f3075c28b36bc58121",
@@ -311,12 +311,42 @@
   },
   "kernel/ums9632/overlay/drivers/unisoc_platform/net/sipa_v3/sipa_dummy.c": {
     "source_sha256": "83c80370117d33dd3340bfbdaa7f5aaf5aa1ce8442b09aebf772f69651b6e6f2",
-    "sha256": "3a0ce08a742f892da244c8c15d68483ee4df0c4920e669c99c22847cc6002f69",
-    "reason": "2026-11-25: adapt 33333s/U30pro-openwrt 2d4c266deebd5e34e3c7ee772ec8c40bc2ab1b29 USB bypass isolation. Only the enabled legacy SIPA USB path may change IPA mode for exact usb0; native configfs NCM must not acquire that power reference."
+    "sha256": "9fb2ecbfccf102fde1fec5dbaf5f3916dbef210fddb2ccccb8ea2684b8634294",
+    "reason": "2026-11-25: adapt 33333s/U30pro-openwrt 2d4c266deebd5e34e3c7ee772ec8c40bc2ab1b29 USB bypass isolation. Only the enabled legacy SIPA USB path may change IPA mode for exact usb0; native configfs NCM must not acquire that power reference. 2026-12-24: F50 Pro / U30 Pro SIPA R3P0 and thermal fixes: allow CP-only sipa_delegate when f50pro_external_power_only=1 without local mappings, avoid STOP_RECV=1 on AP MAP queues during idle suspend and resume rollback (R3P0 flushes 31-32 prefetched free descriptors with src=0, len=1664), add power-safe first-fault snapshot logging/debugfs/dummy queue telemetry, fix sipa_cmn_fifo_phy bounds typo and publish tx_fifo.rd after readback, and coalesce F50 Pro 124872 open-NTC logs."
   },
   "ui/native-control/overlay/etc/init.d/u30pro-panel": {
     "source_sha256": "857b64448c73aa4a5e28ba6432fa790b61a47ccd52e32f72d95b6b18a5ce34a3",
     "sha256": "ad2a5c954f5268cad2c97c12647da1592e1d24282237ed074c353f042b9eea0d",
     "reason": "Native UI adaptation. Review PR #19/#23: event-driven battery guard integration and screen language support; retain Chinese defaults."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/net/sipa_delegate/sipa_delegate.c": {
+    "source_sha256": "3d39e2902bfa0c049ee6ac4a0571ca1fdb1646b0e4651a386d1aaf949c799eb1",
+    "sha256": "3999e5b33e3aac648ba21ca53fa140a8268b1900dece5b7741c3e20d74c8080b",
+    "reason": "2026-12-24: F50 Pro / U30 Pro SIPA R3P0 and thermal fixes: allow CP-only sipa_delegate when f50pro_external_power_only=1 without local mappings, avoid STOP_RECV=1 on AP MAP queues during idle suspend and resume rollback (R3P0 flushes 31-32 prefetched free descriptors with src=0, len=1664), add power-safe first-fault snapshot logging/debugfs/dummy queue telemetry, fix sipa_cmn_fifo_phy bounds typo and publish tx_fifo.rd after readback, and coalesce F50 Pro 124872 open-NTC logs."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/net/sipa_v3/sipa_core.c": {
+    "source_sha256": "1fc0c09d19a799344d8ed6aaab49640ceab72185c5f3fd2a4531671bba9b832a",
+    "sha256": "4adaeaed741e037149e8e4711804ec78b270d3ec58f74bad77e48c32bf4521dc",
+    "reason": "2026-12-24: F50 Pro / U30 Pro SIPA R3P0 and thermal fixes: allow CP-only sipa_delegate when f50pro_external_power_only=1 without local mappings, avoid STOP_RECV=1 on AP MAP queues during idle suspend and resume rollback (R3P0 flushes 31-32 prefetched free descriptors with src=0, len=1664), add power-safe first-fault snapshot logging/debugfs/dummy queue telemetry, fix sipa_cmn_fifo_phy bounds typo and publish tx_fifo.rd after readback, and coalesce F50 Pro 124872 open-NTC logs."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/net/sipa_v3/sipa_debugfs.c": {
+    "source_sha256": "4ec98f396eef3cbccca0732c0e040ffe2170d7fb8aff412e01155015d9ce9288",
+    "sha256": "38b908f154e4fe904d0c3a2de27b7dae13d7d929f53d4d54def93b6efdedd451",
+    "reason": "2026-12-24: F50 Pro / U30 Pro SIPA R3P0 and thermal fixes: allow CP-only sipa_delegate when f50pro_external_power_only=1 without local mappings, avoid STOP_RECV=1 on AP MAP queues during idle suspend and resume rollback (R3P0 flushes 31-32 prefetched free descriptors with src=0, len=1664), add power-safe first-fault snapshot logging/debugfs/dummy queue telemetry, fix sipa_cmn_fifo_phy bounds typo and publish tx_fifo.rd after readback, and coalesce F50 Pro 124872 open-NTC logs."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/net/sipa_v3/sipa_hal.c": {
+    "source_sha256": "0e818a28217d9560ee635fdd421ef4628b6d0d2700247368bdc4ae7bc72e214c",
+    "sha256": "53d6e2a21583a81205bffe539a6725569e1ed6c7ee79d74d9d48146a2811407e",
+    "reason": "2026-12-24: F50 Pro / U30 Pro SIPA R3P0 and thermal fixes: allow CP-only sipa_delegate when f50pro_external_power_only=1 without local mappings, avoid STOP_RECV=1 on AP MAP queues during idle suspend and resume rollback (R3P0 flushes 31-32 prefetched free descriptors with src=0, len=1664), add power-safe first-fault snapshot logging/debugfs/dummy queue telemetry, fix sipa_cmn_fifo_phy bounds typo and publish tx_fifo.rd after readback, and coalesce F50 Pro 124872 open-NTC logs."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/net/sipa_v3/sipa_hal.h": {
+    "source_sha256": "590b82643ab214ceba70193a4b3d93ed2ce388f4694ee09762f1959c297d889c",
+    "sha256": "16900de9b9291266c9f4d9fbae5eee25160d86ff70f533e310781d0aa25471cb",
+    "reason": "2026-12-24: F50 Pro / U30 Pro SIPA R3P0 and thermal fixes: allow CP-only sipa_delegate when f50pro_external_power_only=1 without local mappings, avoid STOP_RECV=1 on AP MAP queues during idle suspend and resume rollback (R3P0 flushes 31-32 prefetched free descriptors with src=0, len=1664), add power-safe first-fault snapshot logging/debugfs/dummy queue telemetry, fix sipa_cmn_fifo_phy bounds typo and publish tx_fifo.rd after readback, and coalesce F50 Pro 124872 open-NTC logs."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/net/sipa_v3/sipa_phy_r3p0/sipa_cmn_fifo_phy.c": {
+    "source_sha256": "a2d1420600db114e407681d01628cadb5a46636136939171cf3d2ac75e25ccf8",
+    "sha256": "8b56120274e169cdb763d0b540e8360cacb1b7a0d7e748b72e6f169fb0790e5c",
+    "reason": "2026-12-24: F50 Pro / U30 Pro SIPA R3P0 and thermal fixes: allow CP-only sipa_delegate when f50pro_external_power_only=1 without local mappings, avoid STOP_RECV=1 on AP MAP queues during idle suspend and resume rollback (R3P0 flushes 31-32 prefetched free descriptors with src=0, len=1664), add power-safe first-fault snapshot logging/debugfs/dummy queue telemetry, fix sipa_cmn_fifo_phy bounds typo and publish tx_fifo.rd after readback, and coalesce F50 Pro 124872 open-NTC logs."
   }
 }

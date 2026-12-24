@@ -22,6 +22,13 @@ struct sipa_plat_drv_cfg;
 
 int sipa_hal_init(struct device *dev);
 int sipa_hal_set_enabled(struct device *dev, bool enable);
+int sipa_backup_open_fifo_params(struct device *dev,
+				enum sipa_cmn_fifo_index id,
+				struct sipa_comm_fifo_params *attr,
+				struct sipa_ext_fifo_params *ext_attr,
+				bool force_sw_intr,
+				sipa_hal_notify_cb cb,
+				void *priv);
 int sipa_hal_open_cmn_fifo(struct device *dev,
 			   enum sipa_cmn_fifo_index fifo,
 			   struct sipa_comm_fifo_params *attr,

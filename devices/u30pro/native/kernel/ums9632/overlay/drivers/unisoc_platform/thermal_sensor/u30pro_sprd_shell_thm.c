@@ -10,7 +10,7 @@
  *
  * with coeff = temp-coeff - coeff-offset and const = temp-const - const-offset (all temperatures in millidegrees).  A step larger than
  * virt-temp-diff between two estimates and a step larger than temp-diff[i] between two readings of NTC i is clipped.  While the ring is
- * filling (the first ntemp periods and after a resume) the board NTC temperature is reported instead.
+ * filling (until ntemp consecutive valid samples) the board NTC temperature is reported instead.
  *
  * Based on the vendor driver sprd_shell_thm.c (GPL-2.0, Unisoc).  Differences: the NTC zones are read with thermal_zone_get_temp() (the
  * vendor driver calls the zone ops directly), the failure counter is per sensor, no fixed-size stack buffer, a zone that has no estimate
@@ -27,8 +27,10 @@
 #include <linux/platform_device.h>
 #include <linux/pm.h>
 #include <linux/slab.h>
+#include <linux/sprd_ums9632_product.h>
 #include <linux/string.h>
 #include <linux/thermal.h>
+#include <linux/timekeeping.h>
 #include <linux/workqueue.h>
 
 #include "../../thermal/thermal_hwmon.h"
@@ -36,6 +38,7 @@
 #define SHELL_THM_PERIOD_MS	5000
 #define SHELL_THM_DEF_ZONE	"board-thmzone"
 #define SHELL_THM_ABNORMAL	120000
+#define SHELL_THM_F50_OPEN_MC	124872
 #define SHELL_THM_INIT_TEMP	25000
 #define SHELL_THM_READ_TRIES	3
 #define SHELL_THM_DEF_NTC_DIFF	250
@@ -60,6 +63,9 @@ struct shell_sensor {
 	int last_temp;
 	int cur_temp;
 	bool have_temp;
+	u64 invalid_since_ns;
+	bool f50;
+	int open_ntc;		/* sensor index + 1, zero if not in fallback */
 	struct thermal_zone_device *board;
 	struct delayed_work work;
 };
@@ -101,19 +107,39 @@ static void shell_update(struct shell_sensor *s)
 
 	for (i = 0; i < s->nsensor; i++) {
 		int tries, val = 0;
+		bool open = s->f50;
 
 		for (tries = 0; tries < SHELL_THM_READ_TRIES; tries++) {
 			ret = thermal_zone_get_temp(s->ntc[i], &val);
+			if (ret || val != SHELL_THM_F50_OPEN_MC)
+				open = false;
 			if (!ret && val < SHELL_THM_ABNORMAL)
 				break;
 		}
 		if (tries == SHELL_THM_READ_TRIES) {
+			/* Only coalesce consecutive, identical F50 Pro open inputs.
+			 * Keep sampling, board fallback and all other warnings intact.
+			 */
+			if (open && (!strcmp(s->sensor_names[i], "wcn-thmzone") ||
+				     !strcmp(s->sensor_names[i], "usb-thmzone"))) {
+				if (s->open_ntc != i + 1)
+					pr_warn_ratelimited("reading %s fixed at %d mC, using board fallback\n",
+							    s->sensor_names[i], val);
+				s->open_ntc = i + 1;
+				goto invalid_cycle;
+			}
+			s->open_ntc = 0;
 			/* WCN read errors are debug-only; retain abnormal temperature warnings. */
 			if (ret && !strcmp(s->sensor_names[i], "wcn-thmzone"))
 				dev_dbg_ratelimited(s->dev, "reading %s failed\n", s->sensor_names[i]);
 			else
 				pr_warn_ratelimited("reading %s failed\n", s->sensor_names[i]);
-			goto fallback;
+			goto invalid_cycle;
+		}
+		if (s->open_ntc == i + 1) {
+			pr_info_ratelimited("reading %s recovered at %d mC\n",
+					    s->sensor_names[i], val);
+			s->open_ntc = 0;
 		}
 
 		if (!s->init_flag && s->ntc_temp_diff) {
@@ -126,25 +152,36 @@ static void shell_update(struct shell_sensor *s)
 		HTY(s, i, index) = val;
 	}
 
+	/* Only complete sensor sets advance warmup. A new ring also resets
+	 * both slew limiters, so no pre-fault values enter the estimate.
+	 */
+	s->index = (index + 1) % s->ntemp;
+	if (!s->index)
+		s->init_flag = false;
 	if (!s->init_flag) {
 		temp = shell_virt_temp(s, index);
 		goto done;
 	}
+	goto board;
 
-fallback:
+invalid_cycle:
+	s->index = 0;
+	s->init_flag = true;
+	s->last_temp = SHELL_THM_ABNORMAL;
+board:
 	ret = s->board ? thermal_zone_get_temp(s->board, &temp) : -ENODEV;
 	if (ret || temp > SHELL_THM_ABNORMAL) {
 		pr_warn_ratelimited("reading %s failed\n", SHELL_THM_DEF_ZONE);
+		if (!s->invalid_since_ns)
+			s->invalid_since_ns = ktime_get_boottime_ns();
+		smp_store_release(&s->have_temp, false);
 		return;
 	}
 
 done:
+	s->invalid_since_ns = 0;
 	WRITE_ONCE(s->cur_temp, temp);
-	WRITE_ONCE(s->have_temp, true);
-
-	s->index = (index + 1) % s->ntemp;
-	if (index == s->ntemp - 1)
-		s->init_flag = false;
+	smp_store_release(&s->have_temp, true);
 }
 
 static void shell_work(struct work_struct *work)
@@ -177,7 +214,7 @@ static int shell_get_temp(struct thermal_zone_device *tz, int *temp)
 {
 	struct shell_sensor *s = thermal_zone_device_priv(tz);
 
-	if (!READ_ONCE(s->have_temp))
+	if (!smp_load_acquire(&s->have_temp))
 		return -ENODATA;
 
 	*temp = READ_ONCE(s->cur_temp);
@@ -287,6 +324,7 @@ static int shell_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	s->dev = dev;
+	s->f50 = sprd_ums9632_external_power_only();
 	s->init_flag = true;
 	s->last_temp = SHELL_THM_ABNORMAL;
 
@@ -319,9 +357,14 @@ static int shell_resume(struct device *dev)
 {
 	struct shell_sensor *s = dev_get_drvdata(dev);
 
+	cancel_delayed_work_sync(&s->work);
+	s->invalid_since_ns = ktime_get_boottime_ns();
+	smp_store_release(&s->have_temp, false);
 	s->index = 0;
+	s->open_ntc = 0;
 	s->init_flag = true;
 	s->last_temp = SHELL_THM_ABNORMAL;
+	schedule_delayed_work(&s->work, 0);
 
 	return 0;
 }

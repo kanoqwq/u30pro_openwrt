@@ -257,21 +257,26 @@ static u64 sipa_get_idle_time(int cpu)
 }
 #endif
 
-static void sipa_resume_for_pam(struct device *dev)
+static void sipa_warn_faulted_resume(struct sipa_plat_drv_cfg *ipa, const char *where)
 {
-	int i;
+	if (sipa_receiver_faulted(ipa->receiver))
+		dev_err_ratelimited(ipa->dev, "%s: RX fault still latched suspend_stage=%#x\n",
+				    where, READ_ONCE(ipa->suspend_stage));
+}
+
+static int sipa_resume_for_pam(struct device *dev)
+{
+	int i, ret = 0;
 	struct sipa_plat_drv_cfg *ipa = dev_get_drvdata(dev);
 	struct sipa_cmn_fifo_cfg_tag *fifo = ipa->cmn_fifo_cfg;
 
 	mutex_lock(&ipa->resume_lock);
-	if (!ipa->suspend_stage) {
-		mutex_unlock(&ipa->resume_lock);
-		return;
-	}
+	if (!ipa->suspend_stage)
+		goto out;
 
-	if (sipa_hal_get_pause_status() ||
-	    sipa_hal_get_resume_status() ||
-	    !(ipa->suspend_stage & SIPA_BACKUP_SUSPEND))
+	if (!(ipa->suspend_stage & SIPA_BACKUP_SUSPEND) ||
+	    (fifo[SIPA_FIFO_MAP0_OUT].state &&
+	     (sipa_hal_get_pause_status() || sipa_hal_get_resume_status())))
 		goto early_resume;
 
 	for (i = 0; i < SIPA_FIFO_MAX; i++)
@@ -279,12 +284,16 @@ static void sipa_resume_for_pam(struct device *dev)
 			sipa_hal_resume_fifo_node(dev, i);
 
 	sipa_hal_resume_glb_reg_cfg(dev);
-	sipa_hal_resume_cmn_fifo(dev);
+	ret = sipa_hal_resume_cmn_fifo(dev);
+	if (ret)
+		goto out;
 	ipa->suspend_stage &= ~SIPA_BACKUP_SUSPEND;
 
 early_resume:
 	if (ipa->suspend_stage & SIPA_THREAD_SUSPEND) {
-		sipa_receiver_prepare_resume(ipa->receiver);
+		ret = sipa_receiver_prepare_resume(ipa->receiver);
+		if (ret)
+			goto out;
 		ipa->suspend_stage &= ~SIPA_THREAD_SUSPEND;
 	}
 
@@ -293,7 +302,11 @@ early_resume:
 		ipa->suspend_stage &= ~SIPA_ACTION_SUSPEND;
 	}
 
+out:
+	if (!ret)
+		sipa_warn_faulted_resume(ipa, __func__);
 	mutex_unlock(&ipa->resume_lock);
+	return ret;
 }
 
 /**
@@ -303,25 +316,24 @@ early_resume:
  * IPA EB bit enable, restore IPA glb reg and common fifo, resume
  * ep and receiver recv function.
  */
-static void sipa_prepare_resume(struct device *dev)
+static int sipa_prepare_resume(struct device *dev)
 {
-	int i;
+	int i, ret = 0;
 	struct sipa_endpoint *ep;
 	struct sipa_plat_drv_cfg *ipa = dev_get_drvdata(dev);
 	struct sipa_cmn_fifo_cfg_tag *fifo = ipa->cmn_fifo_cfg;
 
 	mutex_lock(&ipa->resume_lock);
-	if (!ipa->suspend_stage) {
-		mutex_unlock(&ipa->resume_lock);
-		return;
-	}
+	if (!ipa->suspend_stage)
+		goto out;
 
 	if (ipa->suspend_stage & SIPA_EB_SUSPEND) {
 		sipa_set_enabled(true);
 		ipa->suspend_stage &= ~SIPA_EB_SUSPEND;
 	}
 
-	if (sipa_hal_get_pause_status() || sipa_hal_get_resume_status())
+	if (fifo[SIPA_FIFO_MAP0_OUT].state &&
+	    (sipa_hal_get_pause_status() || sipa_hal_get_resume_status()))
 		goto early_resume;
 
 	if (!(ipa->suspend_stage & SIPA_BACKUP_SUSPEND))
@@ -332,7 +344,9 @@ static void sipa_prepare_resume(struct device *dev)
 			sipa_hal_resume_fifo_node(dev, i);
 
 	sipa_hal_resume_glb_reg_cfg(dev);
-	sipa_hal_resume_cmn_fifo(dev);
+	ret = sipa_hal_resume_cmn_fifo(dev);
+	if (ret)
+		goto out;
 	ipa->suspend_stage &= ~SIPA_BACKUP_SUSPEND;
 
 early_resume:
@@ -346,7 +360,9 @@ early_resume:
 	ipa->suspend_stage &= ~SIPA_EP_SUSPEND;
 
 	if (ipa->suspend_stage & SIPA_THREAD_SUSPEND) {
-		sipa_receiver_prepare_resume(ipa->receiver);
+		ret = sipa_receiver_prepare_resume(ipa->receiver);
+		if (ret)
+			goto out;
 		ipa->suspend_stage &= ~SIPA_THREAD_SUSPEND;
 	}
 
@@ -355,7 +371,11 @@ early_resume:
 		ipa->suspend_stage &= ~SIPA_ACTION_SUSPEND;
 	}
 
+out:
+	if (!ret)
+		sipa_warn_faulted_resume(ipa, __func__);
 	mutex_unlock(&ipa->resume_lock);
+	return ret;
 }
 
 static void sipa_clk_resume(struct device *dev)
@@ -400,7 +420,9 @@ static int sipa_resume_work(struct device *dev)
 
 	sipa_clk_resume(dev);
 
-	sipa_prepare_resume(dev);
+	ret = sipa_prepare_resume(dev);
+	if (ret)
+		return ret;
 
 	sipa_sender_prepare_resume(ipa->sender);
 
@@ -410,6 +432,7 @@ static int sipa_resume_work(struct device *dev)
 		hrtimer_start(&ipa->daemon_timer, ms_to_ktime(0),
 			      HRTIMER_MODE_REL);
 
+	sipa_warn_faulted_resume(ipa, __func__);
 	sipa_rm_notify_completion(SIPA_RM_EVT_GRANTED,
 				  SIPA_RM_RES_PROD_IPA);
 	dev_info(dev, "sipa notify ipa granted\n");
@@ -498,19 +521,24 @@ static int sipa_thread_prepare_suspend(struct device *dev)
 {
 	struct sipa_plat_drv_cfg *ipa = dev_get_drvdata(dev);
 
+	/* A failed reopen leaves THREAD_SUSPEND set and ownership unknown. */
+	if (sipa_receiver_faulted(ipa->receiver))
+		return -EAGAIN;
 	if (ipa->suspend_stage & SIPA_THREAD_SUSPEND)
 		return 0;
 
-	if (!sipa_sender_prepare_suspend(ipa->sender) &&
-	    !sipa_receiver_prepare_suspend(ipa->receiver)) {
-		ipa->suspend_stage |= SIPA_THREAD_SUSPEND;
-	} else {
-		dev_err(dev, "thread prepare suspend err\n");
-		pm_wakeup_dev_event(dev, 500, true);
-		return -EAGAIN;
+	if (sipa_sender_prepare_suspend(ipa->sender))
+		goto busy;
+	if (sipa_receiver_prepare_suspend(ipa->receiver)) {
+		sipa_sender_prepare_resume(ipa->sender);
+		goto busy;
 	}
-
+	ipa->suspend_stage |= SIPA_THREAD_SUSPEND;
 	return 0;
+
+busy:
+	pm_wakeup_dev_event(dev, 500, true);
+	return -EAGAIN;
 }
 
 static int sipa_fifo_prepare_suspend(struct device *dev)
@@ -743,6 +771,7 @@ EXPORT_SYMBOL(sipa_check_endpoint_complete);
 int sipa_pam_connect(const struct sipa_connect_params *in)
 {
 	u32 i;
+	int ret;
 	struct sipa_node_desc_tag fifo_item;
 	struct sipa_plat_drv_cfg *ipa = sipa_get_ctrl_pointer();
 	struct sipa_endpoint *ep = ipa->eps[in->id];
@@ -754,11 +783,15 @@ int sipa_pam_connect(const struct sipa_connect_params *in)
 	}
 
 	sipa_set_enabled(true);
+	if (ipa->suspend_stage) {
+		ret = sipa_resume_for_pam(ipa->dev);
+		if (ret) {
+			sipa_set_enabled(false);
+			return ret;
+		}
+	}
 	ep->connected = true;
 	ep->suspended = false;
-
-	if (ipa->suspend_stage)
-		sipa_resume_for_pam(ipa->dev);
 
 	if (ep->inited)
 		goto set_recv;
@@ -1216,21 +1249,27 @@ static int sipa_create_skb_xfer(struct device *dev)
 	int ret = 0;
 	struct sipa_plat_drv_cfg *ipa = dev_get_drvdata(dev);
 
-	ret = sipa_create_skb_sender(ipa, ipa->eps[SIPA_EP_AP], &ipa->sender);
-	if (ret)
-		return ret;
-
 	ret = sipa_create_skb_receiver(ipa, ipa->eps[SIPA_EP_AP],
 				       &ipa->receiver);
 	if (ret)
 		return ret;
 
+	ret = sipa_create_skb_sender(ipa, ipa->eps[SIPA_EP_AP], &ipa->sender);
+	if (ret)
+		goto destroy_rx;
+
 	ret = sipa_rm_inactivity_timer_init(SIPA_RM_RES_CONS_WWAN_UL,
 					    SIPA_WWAN_CONS_TIMER);
 	if (ret)
-		return ret;
+		goto destroy_sender;
 
 	return 0;
+
+destroy_sender:
+	kthread_stop(ipa->sender->free_thread);
+destroy_rx:
+	sipa_destroy_skb_receiver(ipa->receiver);
+	return ret;
 }
 
 static int sipa_create_rm_cons(void)
@@ -1447,8 +1486,12 @@ ram_fail:
 static void sipa_prepare_suspend_work(struct device *dev)
 {
 	struct sipa_plat_drv_cfg *ipa = dev_get_drvdata(dev);
+	int ret;
 
-	if (sipa_prepare_suspend(ipa->dev) && !ipa->power_flag) {
+	mutex_lock(&ipa->resume_lock);
+	ret = sipa_prepare_suspend(ipa->dev);
+	mutex_unlock(&ipa->resume_lock);
+	if (ret && !ipa->power_flag) {
 		/* 200ms can ensure that the skb data has been recycled */
 		queue_delayed_work(ipa->power_wq, &ipa->power_work,
 				   msecs_to_jiffies(200));
@@ -2128,7 +2171,7 @@ static int sipa_plat_drv_probe(struct platform_device *pdev_p)
 	if (!ipa->power_wq) {
 		dev_err(dev, "power wq create failed\n");
 		ret = -ENOMEM;
-		goto init_err;
+		goto xfer_err;
 	}
 
 	ret = sipa_dummy_init();
@@ -2160,6 +2203,9 @@ static int sipa_plat_drv_probe(struct platform_device *pdev_p)
 
 dummy_err:
 	destroy_workqueue(ipa->power_wq);
+xfer_err:
+	kthread_stop(ipa->sender->free_thread);
+	sipa_destroy_skb_receiver(ipa->receiver);
 init_err:
 	kthread_stop(ipa->set_rps_thread);
 rps_err:
@@ -2192,6 +2238,13 @@ static const struct of_device_id sipa_plat_drv_match[] = {
  */
 static int sipa_ap_suspend(struct device *dev)
 {
+	struct sipa_plat_drv_cfg *ipa = dev_get_drvdata(dev);
+
+	/* noirq cannot wait for NAPI or the refill kthread. */
+	if (!smp_load_acquire(&ipa->receiver->suspended) ||
+	    atomic_read_acquire(&ipa->receiver->active) ||
+	    sipa_receiver_faulted(ipa->receiver))
+		return -EAGAIN;
 	return 0;
 }
 
