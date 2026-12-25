@@ -197,7 +197,8 @@ function decode_pdu(idx, h,    i, smsc, first, oal, toa, oabytes, sender, pid, d
         skipsept = udhl ? int(((udhl + 1) * 8 + 6) / 7) : 0
         text = gsm7_decode(h, i, udl, skipsept, lang, langx)
     }
-    extra = metadata ? "\t" width ":" dcs ":" pid ":" lang ":" langx ":" substr(h, 1, (smsc + 1) * 2) : ""
+    # Parts of the same message can arrive via different service centres.
+    extra = metadata ? "\t" width ":" dcs ":" pid ":" lang ":" langx : ""
     return esc_field(idx) "\t" esc_field(sender) "\t" ts "\t" ref "\t" total "\t" part "\t" esc_field(text) extra
 }
 
