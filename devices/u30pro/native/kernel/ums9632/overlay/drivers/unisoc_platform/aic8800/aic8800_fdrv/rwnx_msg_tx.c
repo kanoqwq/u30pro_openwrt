@@ -331,6 +331,7 @@ static int rwnx_send_msg(struct rwnx_hw *rwnx_hw, const void *msg_params,
 	struct rwnx_cmd *cmd;
 	bool nonblock;
 	int ret = 0;
+	int result = 0;
 
 	//RWNX_DBG(RWNX_FN_ENTRY_STR);
     AICWFDBG(LOGTRACE, "%s (%d)%s reqcfm:%d in_irq:%d in_softirq:%d in_atomic:%d\r\n",
@@ -341,16 +342,16 @@ static int rwnx_send_msg(struct rwnx_hw *rwnx_hw, const void *msg_params,
 	if (rwnx_hw->usbdev->state == USB_DOWN_ST) {
 		rwnx_msg_free(rwnx_hw, msg_params);
 		usb_err("bus is down\n");
-		return 0;
+		return -ENETDOWN;
 	}
 #endif
 #ifdef AICWF_SDIO_SUPPORT
 	rwnx_wakeup_lock(rwnx_hw->ws_tx);
 	if (rwnx_hw->sdiodev->bus_if->state != BUS_UP_ST) {
 		rwnx_msg_free(rwnx_hw, msg_params);
-		sdio_err("bus is down\n");
+		pr_err_ratelimited("aic8800: SDIO bus is down\n");
 		rwnx_wakeup_unlock(rwnx_hw->ws_tx);
-		return 0;
+		return -ENETDOWN;
 	}
 #endif
 
@@ -381,10 +382,11 @@ static int rwnx_send_msg(struct rwnx_hw *rwnx_hw, const void *msg_params,
 
 	//nonblock = is_non_blocking_msg(msg->id);
 	nonblock = 0;
-	cmd = rwnx_cmd_malloc();//kzalloc(sizeof(struct rwnx_cmd), nonblock ? GFP_ATOMIC : GFP_KERNEL);
-	if (cmd == NULL) {
-		 AICWFDBG(LOGERROR, "%s rwnx_cmd_malloc fail, return it!\r\n",  __func__);
-		 return -1;
+	cmd = rwnx_cmd_malloc();
+	if (!cmd) {
+		kfree(msg);
+		rwnx_wakeup_unlock(rwnx_hw->ws_tx);
+		return -ENOMEM;
 	}
 	cmd->result  = -EINTR;
 	cmd->id      = msg->id;
@@ -419,7 +421,7 @@ static int rwnx_send_msg(struct rwnx_hw *rwnx_hw, const void *msg_params,
 #endif
 	if (reqcfm) {
 		cmd->flags &= ~RWNX_CMD_FLAG_WAIT_ACK; // we don't need ack any more
-		ret = rwnx_hw->cmd_mgr->queue(rwnx_hw->cmd_mgr, cmd);
+		ret = rwnx_hw->cmd_mgr->queue(rwnx_hw->cmd_mgr, cmd, &result);
 	} else {
 #ifdef AICWF_SDIO_SUPPORT
 		aicwf_set_cmd_tx((void *)(rwnx_hw->sdiodev), cmd->a2e_msg, sizeof(struct lmac_msg) + cmd->a2e_msg->param_len);
@@ -428,11 +430,12 @@ static int rwnx_send_msg(struct rwnx_hw *rwnx_hw, const void *msg_params,
 #endif
 	}
 
-	if (!reqcfm || ret)
-		rwnx_cmd_free(cmd);//kfree(cmd);
-
+	if (!reqcfm || ret) {
+		kfree(msg);
+		rwnx_cmd_free(cmd);
+	}
 	rwnx_wakeup_unlock(rwnx_hw->ws_tx);
-	return 0;
+	return ret ?: result;
 }
 
 
@@ -443,6 +446,7 @@ static int rwnx_send_msg1(struct rwnx_hw *rwnx_hw, const void *msg_params,
 	struct rwnx_cmd *cmd;
 	bool nonblock;
 	int ret = 0;
+	int result = 0;
 
 //	RWNX_DBG(RWNX_FN_ENTRY_STR);
     printk("%s (%d)%s reqcfm:%d in_irq:%d in_softirq:%d in_atomic:%d\r\n",
@@ -453,7 +457,12 @@ static int rwnx_send_msg1(struct rwnx_hw *rwnx_hw, const void *msg_params,
 
 	//nonblock = is_non_blocking_msg(msg->id);
 	nonblock = 0;
-	cmd = rwnx_cmd_malloc();//kzalloc(sizeof(struct rwnx_cmd), nonblock ? GFP_ATOMIC : GFP_KERNEL);
+	cmd = rwnx_cmd_malloc();
+	if (!cmd) {
+		kfree(msg);
+		rwnx_wakeup_unlock(rwnx_hw->ws_tx);
+		return -ENOMEM;
+	}
 	cmd->result  = -EINTR;
 	cmd->id      = msg->id;
 	cmd->reqid   = reqid;
@@ -467,20 +476,18 @@ static int rwnx_send_msg1(struct rwnx_hw *rwnx_hw, const void *msg_params,
 	if (reqcfm) {
 		cmd->flags &= ~RWNX_CMD_FLAG_WAIT_ACK; // we don't need ack any more
 		if (!defer)
-			ret = rwnx_hw->cmd_mgr->queue(rwnx_hw->cmd_mgr, cmd);
+			ret = rwnx_hw->cmd_mgr->queue(rwnx_hw->cmd_mgr, cmd, &result);
 		else
 			ret = cmd_mgr_queue_force_defer(rwnx_hw->cmd_mgr, cmd);
 	}
 
-	if (!reqcfm || ret)
-		rwnx_cmd_free(cmd);//kfree(cmd);
-
-	if (!ret)
-		ret = cmd->result;
+	if (!reqcfm || ret) {
+		kfree(msg);
+		rwnx_cmd_free(cmd);
+	}
 
 	rwnx_wakeup_unlock(rwnx_hw->ws_tx);
-	//return ret;
-	return 0;
+	return ret ?: result;
 }
 
 /******************************************************************************

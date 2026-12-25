@@ -4549,8 +4549,11 @@ static int rwnx_fill_station_info(struct rwnx_sta *sta, struct rwnx_vif *vif,
 	struct rx_vector_1 *rx_vect1 = &stats->last_rx.rx_vect1;
 	union rwnx_rate_ctrl_info *rate_info;
 	struct mm_get_sta_info_cfm cfm;
+	int ret;
 
-	rwnx_send_get_sta_info_req(vif->rwnx_hw, sta->sta_idx, &cfm);
+	ret = rwnx_send_get_sta_info_req(vif->rwnx_hw, sta->sta_idx, &cfm);
+	if (ret)
+		return ret;
 	sinfo->tx_failed = cfm.txfailed;
 	rate_info = (union rwnx_rate_ctrl_info *)&cfm.rate_info;
 
@@ -4847,11 +4850,7 @@ static int rwnx_cfg80211_dump_station(struct wiphy *wiphy, struct net_device *de
 #endif
 #endif
 
-    if (sta){
-        rwnx_fill_station_info(sta, rwnx_vif, sinfo);
-    }
-
-	return 0;
+	return rwnx_fill_station_info(sta, rwnx_vif, sinfo);
 }
 
 /**

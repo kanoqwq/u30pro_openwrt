@@ -154,7 +154,9 @@ static int rwnx_exception_event(struct rwnx_cmd_mgr *cmd_mgr)
 }
 #endif
 
-static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
+/* Return admission status separately: the queue owns an accepted command. */
+static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd,
+			 int *result)
 {
 #ifdef AICWF_SDIO_SUPPORT
 	int ret;
@@ -278,7 +280,7 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 	if (!(cmd->flags & RWNX_CMD_FLAG_NONBLOCK)) {
 		#ifdef CONFIG_RWNX_FHOST
 		if (wait_for_completion_killable(&cmd->complete)) {
-			cmd->result = -EINTR;
+			*result = -EINTR;
 			spin_lock_bh(&cmd_mgr->lock);
 			cmd_complete(cmd_mgr, cmd);
 			spin_unlock_bh(&cmd_mgr->lock);
@@ -286,39 +288,35 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 		}
 		#else
 		unsigned long tout = msecs_to_jiffies(RWNX_80211_CMD_TIMEOUT_MS * cmd_mgr->queue_sz);
-		if (!wait_for_completion_timeout(&cmd->complete, tout)) {
-			printk(KERN_CRIT"cmd timed-out\n");
-			#ifdef AICWF_SDIO_SUPPORT
-			ret = aicwf_sdio_writeb(sdiodev, sdiodev->sdio_reg.wakeup_reg, 2);
-			if (ret < 0) {
-				sdio_err("reg:%d write failed!\n", sdiodev->sdio_reg.wakeup_reg);
-			}
-		#endif
-			cmd_dump(cmd);
-			spin_lock_bh(&cmd_mgr->lock);
+		wait_for_completion_timeout(&cmd->complete, tout);
+
+		spin_lock_bh(&cmd_mgr->lock);
+		/* A confirmation may have won the race at the deadline. */
+		if (!(cmd->flags & RWNX_CMD_FLAG_DONE)) {
+			cmd->result = -ETIMEDOUT;
 			cmd_mgr->state = RWNX_CMD_MGR_STATE_CRASHED;
-			sdiodev->bus_if->state = BUS_HOLD_ST;
-			if (!(cmd->flags & RWNX_CMD_FLAG_DONE)) {
-				cmd->result = -ETIMEDOUT;
-				cmd_complete(cmd_mgr, cmd);
-				list_del(&cmd->list);
-				cmd_mgr->queue_sz--;
-				rwnx_cmd_free(cmd);//kfree(cmd);
-			}
-			spin_unlock_bh(&cmd_mgr->lock);
-			#if 0
-			aic8800_start_system_reset_flow(sdiodev);
-			#else
+#ifdef AICWF_SDIO_SUPPORT
+			if (sdiodev->bus_if->state == BUS_UP_ST)
+				sdiodev->bus_if->state = BUS_HOLD_ST;
+#endif
+			cmd_dump(cmd);
+		}
+		*result = cmd->result;
+		list_del(&cmd->list);
+		cmd_mgr->queue_sz--;
+		rwnx_cmd_free(cmd);
+		if (!*result && !list_empty(&cmd_mgr->cmds))
+			WAKE_CMD_WORK(cmd_mgr);
+		spin_unlock_bh(&cmd_mgr->lock);
+
+		if (*result == -ETIMEDOUT) {
+			pr_crit("aic8800: command confirmation timed out\n");
+#ifdef AICWF_SDIO_SUPPORT
+			ret = aicwf_sdio_writeb(sdiodev, sdiodev->sdio_reg.wakeup_reg, 2);
+			if (ret < 0)
+				sdio_err("reg:%d write failed!\n", sdiodev->sdio_reg.wakeup_reg);
+#endif
 			rwnx_exception_event(cmd_mgr);
-			#endif
-		} else {
-			spin_lock_bh(&cmd_mgr->lock);
-			list_del(&cmd->list);
-			cmd_mgr->queue_sz--;
-			spin_unlock_bh(&cmd_mgr->lock);
-			rwnx_cmd_free(cmd);//kfree(cmd);
-			if (!list_empty(&cmd_mgr->cmds))
-				WAKE_CMD_WORK(cmd_mgr);
 		}
 		#endif
 	} else {

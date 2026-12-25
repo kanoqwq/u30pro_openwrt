@@ -231,8 +231,8 @@
   },
   "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/aicwf_sdio.c": {
     "source_sha256": "e8fdab7cc2c01bf61ec5ebd81780503758b6c95c74087f38f259a2b8b49dfb25",
-    "sha256": "d54f70b5007b3ca922cbb82a0a87b6f72af1bc0fb1092f342e57ee79905f25f0",
-    "reason": "Adapt the AIC aggregate-writer idea from 33333s/U30pro-openwrt ff4f4906e755b7e9286c2963d9f27e11b2dadccb to per-device bounded queues, byte-accurate pool protection, ordered command/credit barriers and cancellable lifecycle. Reuse the reserved pool with two extra buffers, block sleep while writes are pending and join owners before freeing. Add atomic SDIO timing/error counters. Preserve existing 204.8 MHz clocks, CPU policy, thermal control, firmware and modem ownership; no QoS boost, affinity pinning or new recovery resets. Backport 08bda84b05889068490655f8e93d6aa649aba95e with per-host activity-triggered tuning, no idle timer, synchronized suspend/remove, bounded scan and complete DLL/DMA rollback. Retune after successful card timing setup; retry only non-destructive credit reads with restored core CRC policy, abort CRC-failed FIFO transfers without replaying partial data. Keep 204.8 MHz, local TX pipeline and dynamic storage/boot contracts."
+    "sha256": "40bf220588b49ee589dc87e9276cfacc8f7231c0de5cb8954b0bf0de3b11c6a9",
+    "reason": "Adapt the AIC aggregate-writer idea from 33333s/U30pro-openwrt ff4f4906e755b7e9286c2963d9f27e11b2dadccb to per-device bounded queues, byte-accurate pool protection, ordered command/credit barriers and cancellable lifecycle. Reuse the reserved pool with two extra buffers, block sleep while writes are pending and join owners before freeing. Add atomic SDIO timing/error counters. Preserve existing 204.8 MHz clocks, CPU policy, thermal control, firmware and modem ownership; no QoS boost, affinity pinning or new recovery resets. Backport 08bda84b05889068490655f8e93d6aa649aba95e with per-host activity-triggered tuning, no idle timer, synchronized suspend/remove, bounded scan and complete DLL/DMA rollback. Retune after successful card timing setup; retry only non-destructive credit reads with restored core CRC policy, abort CRC-failed FIFO transfers without replaying partial data. Keep 204.8 MHz, local TX pipeline and dynamic storage/boot contracts. Require the SDIO wake acknowledgment before transmitting or setting ACTIVE and keep the transport awake while a command awaits confirmation."
   },
   "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/aicwf_sdio.h": {
     "source_sha256": "da33be0244d3accb9868a13c3c3f07e0ed4767587f1d087e73db77f4fde8bc3b",
@@ -306,8 +306,8 @@
   },
   "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/rwnx_msg_tx.c": {
     "source_sha256": "030b20b74960e5b38fa8ddb9e0ba16c65e4b820b9a4278d8ad7b669404155e0b",
-    "sha256": "b8c64b2a43eecef1612dcc626699a094bb90a1556427a32a98137d54629dff4e",
-    "reason": "Preserve the peer VHT Operating Mode Notification byte in ME_STA_ADD_REQ. The old code passed opmode_notif_used (boolean), coercing any supplied mode to 0x01 (40 MHz, one RX spatial stream). Keep the existing presence flag and all actual peer limits. Shared by U30 Pro and F50 Pro; no device or firmware-version gates."
+    "sha256": "2a8894ed3ba13430b7c1df7186797122e7db28fd6f8dc66fe5cf66660a34032b",
+    "reason": "Preserve the peer VHT Operating Mode Notification byte in ME_STA_ADD_REQ. The old code passed opmode_notif_used (boolean), coercing any supplied mode to 0x01 (40 MHz, one RX spatial stream). Keep the existing presence flag and all actual peer limits. Shared by U30 Pro and F50 Pro; no device or firmware-version gates. Return command admission and completion failures without accessing an accepted command after the queue releases it."
   },
   "kernel/ums9632/overlay/drivers/unisoc_platform/net/sipa_v3/sipa_dummy.c": {
     "source_sha256": "83c80370117d33dd3340bfbdaa7f5aaf5aa1ce8442b09aebf772f69651b6e6f2",
@@ -318,5 +318,20 @@
     "source_sha256": "857b64448c73aa4a5e28ba6432fa790b61a47ccd52e32f72d95b6b18a5ce34a3",
     "sha256": "ad2a5c954f5268cad2c97c12647da1592e1d24282237ed074c353f042b9eea0d",
     "reason": "Native UI adaptation. Review PR #19/#23: event-driven battery guard integration and screen language support; retain Chinese defaults."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/rwnx_cmds.c": {
+    "source_sha256": "65b763a1784d5da6dd9271fd789912f0937cb6a830467ca45129022c0e517f36",
+    "sha256": "5b2bdc66455ba7ddc90851bb1324fc7bee29eccf5e21f8823a6de03c027b439b",
+    "reason": "Report synchronous confirmation timeout separately from queue admission and resolve a confirmation arriving at the deadline under the queue lock."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/rwnx_cmds.h": {
+    "source_sha256": "96d206eb902c818359fa071b1994c785b1775845ffa6466e6572578cf87c5088",
+    "sha256": "69b5c3da4592009aa2b5233b10062527c3b347ee697cb4cc46dd0bfb0700a396",
+    "reason": "Declare the command queue completion result separately from its admission status."
+  },
+  "kernel/ums9632/overlay/drivers/unisoc_platform/aic8800/aic8800_fdrv/rwnx_main.c": {
+    "source_sha256": "d1627dded9bad9ac35a69489c628d1c978aaad1d8151ac2d7d213cc6f0780b24",
+    "sha256": "f7e246533d7527b3d42c6c10fa00611dc66c34de5a367e9d63de95ea6f1b4e3a",
+    "reason": "Report station query errors without reading an unfilled firmware response."
   }
 }

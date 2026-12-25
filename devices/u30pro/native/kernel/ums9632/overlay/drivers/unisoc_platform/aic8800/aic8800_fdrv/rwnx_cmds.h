@@ -101,7 +101,7 @@ struct rwnx_cmd_mgr {
 
 	struct list_head cmds;
 
-	int  (*queue)(struct rwnx_cmd_mgr *, struct rwnx_cmd *);
+	int  (*queue)(struct rwnx_cmd_mgr *, struct rwnx_cmd *, int *result);
 	int  (*llind)(struct rwnx_cmd_mgr *, struct rwnx_cmd *);
 	int  (*msgind)(struct rwnx_cmd_mgr *, struct rwnx_cmd_e2amsg *, msg_cb_fct);
 	void (*print)(struct rwnx_cmd_mgr *);
