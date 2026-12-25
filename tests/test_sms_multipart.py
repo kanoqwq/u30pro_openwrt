@@ -11,10 +11,10 @@ PDU=TOP/'rootfs/overlay/opt/mu300/lib/sms-pdu.awk'
 BASH='C:/Program Files/Git/bin/bash.exe' if os.name=='nt' else '/bin/bash'
 
 
-def pdu(text, ref=42, part=1, total=2, wide=False, stamp='62017021436500'):
+def pdu(text, ref=42, part=1, total=2, wide=False, stamp='62017021436500', smsc='00'):
     header=('060804'+f'{ref:04X}' if wide else '050003'+f'{ref:02X}')+f'{total:02X}{part:02X}'
     payload=header+text.encode('utf-16-be').hex().upper()
-    return '0044048121430008'+stamp+f'{len(payload)//2:02X}'+payload
+    return smsc+'44048121430008'+stamp+f'{len(payload)//2:02X}'+payload
 
 
 class Multipart(unittest.TestCase):
@@ -26,8 +26,8 @@ class Multipart(unittest.TestCase):
     def command(self,*args):
         return subprocess.run([BASH,'-c','sync() { :; }; script="$1"; shift; . "$script"','isolated-test',SMS.as_posix(),*args],env=self.env,capture_output=True,text=True,encoding='utf-8',timeout=15)
 
-    def receive(self,text,ref=42,part=1,total=2,wide=False,stamp='62017021436500',source='direct'):
-        raw=self.root/'input.pdu';raw.write_text(pdu(text,ref,part,total,wide,stamp)+'\n',newline='\n')
+    def receive(self,text,ref=42,part=1,total=2,wide=False,stamp='62017021436500',source='direct',smsc='00'):
+        raw=self.root/'input.pdu';raw.write_text(pdu(text,ref,part,total,wide,stamp,smsc)+'\n',newline='\n')
         result=self.command('import-pdu',raw.as_posix(),source)
         self.assertEqual(result.returncode,0,result.stderr+result.stdout)
 
@@ -44,6 +44,20 @@ class Multipart(unittest.TestCase):
         self.receive('前半',part=1)
         self.assertEqual([self.body(f) for f in self.messages()],['前半后半'])
         self.assertEqual(list((self.pool/'multipart').iterdir()),[])
+
+    def test_stored_live_parts_via_different_smscs(self):
+        # Two messages from one sender in the same second, routed via two SMSCs.
+        a, b = '03911111', '03912222'
+        self.receive('A2', ref=1, part=2, smsc=b, source='stored-live')
+        self.receive('B1', ref=2, part=1, smsc=b, source='stored-live')
+        self.assertEqual(self.messages(), [])
+        self.receive('A1', ref=1, part=1, smsc=a, source='stored-live')
+        self.receive('B2', ref=2, part=2, smsc=a, source='stored-live')
+        self.receive('A2', ref=1, part=2, smsc=b, source='stored-live')
+        self.assertEqual([self.body(f) for f in self.messages()], ['A1A2', 'B1B2'])
+        for message in self.messages():
+            self.assertIn('source: stored-live\n', message.read_text())
+        self.assertEqual(list((self.pool/'multipart').iterdir()), [])
 
     def test_unicode_parts_survive_reverse_order_and_restart(self):
         self.receive('尾👍', part=2)
