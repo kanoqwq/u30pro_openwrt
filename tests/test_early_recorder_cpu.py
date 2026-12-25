@@ -16,3 +16,9 @@ class RecorderCPU(ShellTest):
             self.assertEqual(result.stdout.strip(),'1,2')
             result=self.sh(shell,helper+'\nlittle_cpus',MU300_CPUDIR=self.tmp/'missing')
             self.assertEqual(result.stdout.strip(),'')
+
+    def test_dd_requires_block_device(self):
+        text=(BIN/'early-recorder').read_text()
+        self.assertIn('if [ -b "$BOOTDEV" ]; then', text)
+        self.assertLess(text.index('if [ -b "$BOOTDEV" ]; then'), text.index('dd if=/run/mu300-early.txt of="$BOOTDEV"'))
+        self.assertGreater(text.index('\n    fi\n', text.index('if [ -b "$BOOTDEV" ]; then')), text.index('dd if=/run/mu300-early.txt of="$BOOTDEV"'))

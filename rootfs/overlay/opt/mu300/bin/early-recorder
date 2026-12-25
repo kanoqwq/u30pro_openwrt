@@ -47,10 +47,14 @@ while [ "$(cut -d. -f1 /proc/uptime)" -lt "$end" ]; do
     # few seconds - over half a gigabyte per boot - which is flash wear, and I/O that everything else on the
     # device (the modem's NV server included) has to queue behind. The reader stops at MU300-PERSIST-END, so
     # older bytes left after it do no harm.
-    blocks=$(( ($(wc -c < /run/mu300-early.txt) + 4095) / 4096 ))
-    [ "$blocks" -gt 2048 ] && blocks=2048
-    dd if=/run/mu300-early.txt of="$BOOTDEV" bs=4096 seek=12288 count="$blocks" conv=notrunc 2>/dev/null
-    sync
+    # Preinit starts this before tmpfs /dev replaces devtmpfs; re-verify the node
+    # is still a block device before dd so a missing node never turns into a sparse file.
+    if [ -b "$BOOTDEV" ]; then
+        blocks=$(( ($(wc -c < /run/mu300-early.txt) + 4095) / 4096 ))
+        [ "$blocks" -gt 2048 ] && blocks=2048
+        dd if=/run/mu300-early.txt of="$BOOTDEV" bs=4096 seek=12288 count="$blocks" conv=notrunc 2>/dev/null
+        sync
+    fi
     # every 2 s for the first minute and a half, where the intermittent early hangs have happened; a 10 s gap
     # left a single snapshot of a boot that died between 11 and 21 s
     if [ "$(cut -d. -f1 /proc/uptime)" -lt 90 ]; then sleep 2; else sleep 30; fi
