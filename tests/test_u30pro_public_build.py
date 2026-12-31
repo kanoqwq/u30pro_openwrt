@@ -147,6 +147,23 @@ class PublicInputs(unittest.TestCase):
         self.assertEqual(get.call_count,1)
         self.assertFalse((self.root/'input').exists())
 
+    def test_toolchain_mirror_resumes_with_the_same_checksum(self):
+        content = b'pinned toolchain'
+        record = self.record(content)
+        record['mirrors'] = ['https://mirror.example.test/toolchain']
+        first = io.BytesIO(content[:4])
+        first.headers = {'Content-Length': str(len(content))}
+        mirror = io.BytesIO(content[4:])
+        mirror.status = 206
+        mirror.headers = {'Content-Range': f'bytes 4-{len(content)-1}/{len(content)}'}
+        with mock.patch.object(bootstrap.urllib.request, 'urlopen', side_effect=[first, mirror]) as get:
+            with mock.patch.object(bootstrap.time, 'sleep'):
+                target = bootstrap.fetch(record, self.root/'toolchain')
+        request = get.call_args_list[1].args[0]
+        self.assertEqual(request.full_url, record['mirrors'][0])
+        self.assertEqual(request.get_header('Range'), 'bytes=4-')
+        self.assertEqual(target.read_bytes(), content)
+
     def test_modified_cache_is_not_overwritten_or_redownloaded(self):
         target = self.root/'input'
         target.write_bytes(b'locally modified')
