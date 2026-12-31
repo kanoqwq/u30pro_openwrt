@@ -158,7 +158,7 @@ def dependencies():
     # Finish downloading the whole transaction before modifying the target.
     # Keep accepted downloads across retries without shipping the build cache.
     with tempfile.TemporaryDirectory(prefix='build-apk-', dir=ROOT/'tmp') as directory:
-        cache = '/tmp/' + Path(directory).name
+        cache = 'tmp/' + Path(directory).name
         apk = command + ['--cache-dir', cache, '--cache-predownload=yes']
         for arguments in (['update'], ['add', '--scripts=no', '--commit-hooks=no', *PACKAGES]):
             for attempt in range(1, 4):
