@@ -633,9 +633,9 @@ cmd_import_pdu() {
     if [ -n "$decoded" ]; then
         # Tabs are IFS whitespace: read collapses an empty reference field
         # on single-part messages and shifts the body into multipart_part.
-        # A non-whitespace separator preserves every optional field.
-        IFS="$(printf '\001')" read -r idx peer scts ref total part body scheme <<EOF
-$(printf '%s' "$decoded" | tr '\t' '\001')
+        # Use ASCII unit separator. Bash 3.2 mishandles SOH in here-documents.
+        IFS="$(printf '\037')" read -r idx peer scts ref total part body scheme <<EOF
+$(printf '%s' "$decoded" | tr '\t' '\037')
 EOF
     fi
     if [ -z "${peer:-}" ] || [ -z "${scts:-}" ]; then
